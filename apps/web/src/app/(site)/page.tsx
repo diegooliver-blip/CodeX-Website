@@ -129,14 +129,29 @@ export default function HomePage() {
 
       {/* ---------- founder ---------- */}
       <section className="border-t border-line bg-mist-2" aria-labelledby="fundador">
-        <div className="mx-auto grid max-w-[1440px] gap-12 px-5 py-28 md:px-10 md:py-36 lg:grid-cols-[1fr_1.4fr]">
-          <div>
+        <div className="mx-auto grid max-w-[1440px] items-center gap-14 px-5 py-28 md:px-10 md:py-36 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-20">
+          {site.founder.photo ? (
+            <figure className="relative mx-auto w-full max-w-md lg:max-w-none">
+              <div
+                aria-hidden
+                className="absolute -bottom-4 -left-3 h-[70%] w-[70%] rounded-[28px] bg-navy md:-bottom-7 md:-left-7"
+              />
+              <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] shadow-[0_30px_60px_-25px_rgba(0,2,9,0.45)]">
+                <ParallaxImage
+                  src={site.founder.photo}
+                  alt={`${site.founder.name} durante una conferencia`}
+                  sizes="(min-width: 1024px) 40vw, 90vw"
+                  speed={8}
+                  className="!absolute inset-0 [&_img]:object-[50%_22%]"
+                />
+              </div>
+            </figure>
+          ) : null}
+          <Reveal>
             <p className="eyebrow">Quién está detrás</p>
             <h2 id="fundador" className="display mt-4 text-[length:var(--text-h2)]">{site.founder.name}</h2>
             <p className="mt-3 text-lg text-navy">{site.founder.role}</p>
-          </div>
-          <Reveal>
-            <p className="text-[length:var(--text-lede)] leading-relaxed text-slate">{site.founder.text}</p>
+            <p className="mt-8 text-[length:var(--text-lede)] leading-relaxed text-slate">{site.founder.text}</p>
             <div className="mt-12 grid gap-8 sm:grid-cols-3">
               {site.principles.map((p) => (
                 <div key={p.title} className="border-t-2 border-ink pt-5">
