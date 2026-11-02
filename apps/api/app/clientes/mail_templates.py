@@ -214,3 +214,44 @@ def meeting_requested_team(d: dict) -> Mail:
         html=layout(preheader="Nueva solicitud de reunión", title="Reunión solicitada", body_html=body),
         text="Reunión solicitada.\n" + "\n".join(f"{a}: {b}" for a, b in rows) + f"\nMotivo: {d['motivo']}",
     )
+
+
+# ---------- progress updates ----------
+def drafts_to_review(d: dict) -> Mail:
+    """`d`: borradores [{servicio, cliente, titulo}], enlace."""
+    items = d["borradores"]
+    rows = [(f"{b['cliente']}: {b['servicio']}", b["titulo"]) for b in items]
+    n = len(items)
+    intro = f"El agente redactó {n} {'avance' if n == 1 else 'avances'} con las notas del equipo. Revísalos antes de que los vea el cliente."
+    body = _p(intro) + _rows(rows) + _button("Revisar avances", d["enlace"])
+    return Mail(
+        subject=f"{n} {'avance' if n == 1 else 'avances'} por aprobar",
+        html=layout(preheader=intro, title="Avances por aprobar", body_html=body),
+        text=intro + "\n\n" + "\n".join(f"{a}: {b}" for a, b in rows) + f"\n\n{d['enlace']}",
+    )
+
+
+def progress_published(d: dict) -> Mail:
+    """`d`: nombre, servicio, titulo, cuerpo, avance, etapa (label), enlace."""
+    intro = f"Hay un avance nuevo en {d['servicio']}."
+    bar = (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 6px">'
+        f'<tr><td style="font:13px {FONT};color:{SLATE}">{escape(d["etapa"])}</td>'
+        f'<td align="right" style="font:bold 15px {FONT};color:{INK}">{int(d["avance"])}%</td></tr>'
+        f'<tr><td colspan="2" style="padding-top:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'border="0" style="background:{MIST};border-radius:999px"><tr><td width="{max(1, int(d["avance"]))}%" '
+        f'style="background:{NAVY};height:10px;border-radius:999px;font-size:0;line-height:0">&nbsp;</td>'
+        f'<td style="font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr></table>'
+    )
+    body = (
+        _p(f"Hola {escape(d['nombre'].split(' ')[0])}. {escape(intro)}")
+        + f'<h2 style="margin:22px 0 8px;font:bold 19px/1.35 {FONT};color:{NAVY}">{escape(d["titulo"])}</h2>'
+        + _p(escape(d["cuerpo"]).replace("\n", "<br>"))
+        + bar
+        + _button("Ver mi proyecto", d["enlace"])
+    )
+    return Mail(
+        subject=f"Avance de tu proyecto: {d['titulo']}",
+        html=layout(preheader=d["titulo"], title="Avance de tu proyecto", body_html=body),
+        text=f"Hola {d['nombre']}. {intro}\n\n{d['titulo']}\n{d['cuerpo']}\n\n{d['etapa']}: {d['avance']}%\n{d['enlace']}" + _text_footer(),
+    )

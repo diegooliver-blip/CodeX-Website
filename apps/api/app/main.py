@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app import VERSION
 from app.clientes import order_routes as clientes_orders
 from app.clientes import portal_routes as clientes_portal
+from app.clientes import progress_routes as clientes_progress
 from app.clientes import routes as clientes
 from app.config import get_settings
 from app.errors import error_body, install_error_handlers
@@ -70,4 +71,5 @@ app.include_router(clientes.router)
 app.include_router(clientes_portal.router)
 app.include_router(clientes_orders.admin)
 app.include_router(clientes_orders.public)
+app.include_router(clientes_progress.router)
 app.include_router(sync.router)

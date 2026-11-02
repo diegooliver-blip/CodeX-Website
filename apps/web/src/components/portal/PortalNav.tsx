@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, ChartNoAxesCombined, Database, Gauge, LogOut, Receipt, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, ChartNoAxesCombined, Database, Gauge, ListChecks, LogOut, Receipt, ShieldCheck, Users } from "lucide-react";
 import { portal } from "@/lib/portal-client";
 
 const items = [
@@ -10,6 +10,7 @@ const items = [
   { href: "/portal/cursos", label: "Cursos", icon: BookOpen },
   { href: "/portal/leads", label: "Leads", icon: Users },
   { href: "/portal/pedidos", label: "Pedidos", icon: Receipt },
+  { href: "/portal/avances", label: "Avances", icon: ListChecks },
   { href: "/portal/conocimiento", label: "Conocimiento", icon: Database },
   { href: "/portal/seguridad", label: "Seguridad", icon: ShieldCheck },
 ];

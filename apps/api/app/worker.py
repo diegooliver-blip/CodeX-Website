@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.clientes import emails as client_emails
+from app.clientes import progress_agent
 from app.clientes.db import ClientesSession, scope_to_sync
 from app.clientes.models import Service, UptimeCheck
 from app.db import SessionLocal, engine
@@ -102,11 +103,17 @@ async def cleanup() -> str:
     return f"llaves={keys.rowcount}, eventos={events.rowcount}"
 
 
+async def draft_progress_updates() -> str:
+    async with ClientesSession() as db:
+        return await progress_agent.run(db)
+
+
 JOBS = [
     Job("latido", 30, heartbeat),
     Job("procesar-eventos", 15, process_events),
     Job("correos-clientes", 15, process_client_emails),
     Job("uptime", 300, check_uptime),
+    Job("agente-avances", 6 * 3600, draft_progress_updates),
     Job("limpieza", 24 * 3600, cleanup),
     Job("respaldo", 24 * 3600, backups.backup_all),
 ]

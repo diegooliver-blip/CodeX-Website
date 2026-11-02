@@ -301,3 +301,37 @@ class MeetingRequest(ClientesBase):
     horarios: Mapped[list] = mapped_column(JSONB)  # 1-3 preferred datetimes (iso)
     estado: Mapped[str] = mapped_column(String(20), default="solicitada")  # solicitada | confirmada | cancelada
     creado_en: Mapped[datetime] = _now()
+
+
+# ---------- team progress log and AI-drafted updates (team-only, sync context) ----------
+class ProgressNote(ClientesBase):
+    """What the team did on a service, in its own words. The progress agent drafts client updates from these."""
+
+    __tablename__ = "progress_notes"
+    id: Mapped[uuid.UUID] = _id()
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    service_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
+    autor: Mapped[str] = mapped_column(String(200))
+    texto: Mapped[str] = mapped_column(Text)
+    creado_en: Mapped[datetime] = _now()
+    usado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # consumed by a draft
+
+
+class UpdateDraft(ClientesBase):
+    """A client-facing progress update waiting for the team's approval. Nothing reaches the client until published."""
+
+    __tablename__ = "update_drafts"
+    id: Mapped[uuid.UUID] = _id()
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    service_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    cuerpo: Mapped[str] = mapped_column(Text)
+    avance: Mapped[int] = mapped_column(Integer)
+    etapa: Mapped[str] = mapped_column(String(20))
+    notas: Mapped[list] = mapped_column(JSONB, default=list)  # ids of the notes it was written from
+    origen: Mapped[str] = mapped_column(String(20), default="agente")  # agente | equipo
+    modelo: Mapped[str] = mapped_column(String(80), default="")
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | publicado | descartado
+    creado_en: Mapped[datetime] = _now()
+    revisado_por: Mapped[str] = mapped_column(String(200), default="")
+    revisado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

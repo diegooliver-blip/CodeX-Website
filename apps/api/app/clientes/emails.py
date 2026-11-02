@@ -21,6 +21,8 @@ PEDIDO_PAGADO = "cliente_pedido_pagado"
 PEDIDO_PAGADO_EQUIPO = "equipo_pedido_pagado"
 REUNION_CLIENTE = "cliente_reunion_solicitada"
 REUNION_EQUIPO = "equipo_reunion_solicitada"
+AVANCES_POR_APROBAR = "equipo_avances_por_aprobar"
+AVANCE_PUBLICADO = "cliente_avance_publicado"
 SECRET_TYPES = frozenset({INVITACION, RESTABLECER, PEDIDO_PAGADO})
 
 
@@ -39,6 +41,10 @@ def render(tipo: str, variables: dict) -> tpl.Mail:
         return tpl.meeting_requested_client(variables)
     if tipo == REUNION_EQUIPO:
         return tpl.meeting_requested_team(variables)
+    if tipo == AVANCES_POR_APROBAR:
+        return tpl.drafts_to_review(variables)
+    if tipo == AVANCE_PUBLICADO:
+        return tpl.progress_published(variables)
     raise ValueError(f"plantilla desconocida: {tipo}")
 
 
@@ -75,5 +81,7 @@ HANDLERS = {
     PEDIDO_PAGADO_EQUIPO: deliver,
     REUNION_CLIENTE: deliver,
     REUNION_EQUIPO: deliver,
+    AVANCES_POR_APROBAR: deliver,
+    AVANCE_PUBLICADO: deliver,
     INTERES: lead_mail.deliver,
 }
