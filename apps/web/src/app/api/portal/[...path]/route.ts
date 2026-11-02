@@ -19,6 +19,8 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
   const headers = apiHeaders({ authorization: `Bearer ${token}` });
   const type = request.headers.get("content-type");
   if (type) headers.set("content-type", type);
+  const idem = request.headers.get("idempotency-key");
+  if (idem) headers.set("idempotency-key", idem);
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
   const upstream = await fetch(`${API_URL}${target}${search}`, {

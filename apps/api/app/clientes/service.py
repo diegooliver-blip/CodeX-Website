@@ -50,8 +50,11 @@ def audit(session: AsyncSession, evento: str, resultado: str, *, user_id=None, e
     )
 
 
-async def issue_link(session: AsyncSession, user: ClientUser, tipo: str) -> str:
-    """Create a one-time token (invalidating older ones of the same kind), queue its email, return the link."""
+async def issue_link(session: AsyncSession, user: ClientUser, tipo: str, *, send_email: bool = True) -> str:
+    """Create a one-time token (invalidating older ones of the same kind), queue its email, return the link.
+
+    `send_email=False` when the caller puts the link in its own email (the order receipt).
+    """
     now = _now()
     await session.execute(
         update(AuthToken)
@@ -61,6 +64,8 @@ async def issue_link(session: AsyncSession, user: ClientUser, tipo: str) -> str:
     raw, digest = new_token()
     session.add(AuthToken(user_id=user.id, tipo=tipo, token_hash=digest, expira_en=now + TTL[tipo]))
     link = f"{get_settings().portal_url.rstrip('/')}{LINK_PATH[tipo]}?token={raw}"
+    if not send_email:
+        return link
     outbox.enqueue(
         session,
         EMAIL_TYPE[tipo],

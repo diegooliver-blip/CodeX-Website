@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import VERSION
+from app.clientes import order_routes as clientes_orders
 from app.clientes import portal_routes as clientes_portal
 from app.clientes import routes as clientes
 from app.config import get_settings
@@ -67,4 +68,6 @@ app.include_router(students.router)
 app.include_router(students.webhooks)
 app.include_router(clientes.router)
 app.include_router(clientes_portal.router)
+app.include_router(clientes_orders.admin)
+app.include_router(clientes_orders.public)
 app.include_router(sync.router)

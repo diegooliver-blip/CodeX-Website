@@ -247,3 +247,42 @@ class InterestRequest(ClientesBase):
     tipo: Mapped[str] = mapped_column(String(20))  # servicio | combo | skill
     slug: Mapped[str] = mapped_column(String(80))
     creado_en: Mapped[datetime] = _now()
+
+
+# ---------- orders: a quote with a payment link; paying it provisions the client (team-only, sync context) ----------
+class Order(ClientesBase):
+    __tablename__ = "orders"
+    id: Mapped[uuid.UUID] = _id()
+    folio: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    token_publico: Mapped[str] = mapped_column(String(64), unique=True)
+    clave_idempotencia: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    email: Mapped[str] = mapped_column(CITEXT)
+    nombre: Mapped[str] = mapped_column(String(200))
+    empresa: Mapped[str] = mapped_column(String(200), default="")
+    servicio_slug: Mapped[str] = mapped_column(String(80), default="")
+    concepto: Mapped[str] = mapped_column(String(200))
+    descripcion: Mapped[str] = mapped_column(Text, default="")
+    total_centavos: Mapped[int] = mapped_column(BigInteger)
+    anticipo_centavos: Mapped[int] = mapped_column(BigInteger)
+    moneda: Mapped[str] = mapped_column(String(3), default="MXN")
+    estado: Mapped[str] = mapped_column(String(20), default="abierto")  # abierto | pagado | cancelado
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="SET NULL"), nullable=True)
+    service_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("services.id", ondelete="SET NULL"), nullable=True)
+    creado_por: Mapped[str] = mapped_column(String(200), default="")
+    creado_en: Mapped[datetime] = _now()
+    pagado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OrderPayment(ClientesBase):
+    """One checkout attempt of an order's down payment. `referencia` is unique, so a replayed notice changes nothing."""
+
+    __tablename__ = "order_payments"
+    id: Mapped[uuid.UUID] = _id()
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    proveedor: Mapped[str] = mapped_column(String(20))
+    referencia: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    monto_centavos: Mapped[int] = mapped_column(BigInteger)
+    moneda: Mapped[str] = mapped_column(String(3), default="MXN")
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | fallido
+    creado_en: Mapped[datetime] = _now()
+    actualizado_en: Mapped[datetime] = _now()

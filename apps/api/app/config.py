@@ -35,15 +35,11 @@ class Settings(BaseSettings):
     embedding_dim: int = 384
 
     loops_api_key: str = ""
-    # Loops transactional template ids for the client portal (invite, reset, password changed).
-    loops_tx_invitacion: str = ""
-    loops_tx_restablecer: str = ""
-    loops_tx_contrasena_cambiada: str = ""
     # Academy (student) transactional templates: password reset link and email verification link.
     loops_tx_alumno_restablecer: str = ""
     loops_tx_alumno_verificar: str = ""
 
-    # Gmail SMTP for owner notifications of new web leads (app password, needs 2-step verification).
+    # Gmail SMTP for owner notifications of new web leads and the client-portal emails (app password, needs 2-step verification).
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465
     smtp_user: str = "codexai.consulting@gmail.com"

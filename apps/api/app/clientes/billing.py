@@ -232,6 +232,15 @@ async def handle_mercadopago(db: AsyncSession, aviso: dict) -> str:
     ref = str(pago.get("external_reference") or "")
     monto = round(float(pago.get("transaction_amount") or 0) * 100)
     moneda = pago.get("currency_id") or ""
+    if ref.startswith("pedido:"):
+        from app.clientes import orders  # orders builds on this module
+
+        try:
+            pago_id = uuid.UUID(ref.removeprefix("pedido:"))
+        except ValueError as exc:
+            raise EventoIgnorado("referencia inválida") from exc
+        out = await orders.apply_payment(db, pago_id, estado, f"mp_pay_{data_id}", monto, moneda)
+        return out.estado
     if ref.startswith("clientes:"):
         try:
             pago_id = uuid.UUID(ref.removeprefix("clientes:"))

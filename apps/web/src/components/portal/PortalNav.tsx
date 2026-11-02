@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, ChartNoAxesCombined, Database, Gauge, LogOut, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, ChartNoAxesCombined, Database, Gauge, LogOut, Receipt, ShieldCheck, Users } from "lucide-react";
 import { portal } from "@/lib/portal-client";
 
 const items = [
   { href: "/portal", label: "Resumen", icon: Gauge },
   { href: "/portal/cursos", label: "Cursos", icon: BookOpen },
   { href: "/portal/leads", label: "Leads", icon: Users },
+  { href: "/portal/pedidos", label: "Pedidos", icon: Receipt },
   { href: "/portal/conocimiento", label: "Conocimiento", icon: Database },
   { href: "/portal/seguridad", label: "Seguridad", icon: ShieldCheck },
 ];
