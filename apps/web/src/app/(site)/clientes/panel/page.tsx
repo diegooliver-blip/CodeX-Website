@@ -6,9 +6,11 @@ import { Suspense } from "react";
 import { LogoutButton } from "@/components/clientes/AuthForms";
 import { Ring } from "@/components/clientes/Charts";
 import { PanelShell } from "@/components/clientes/PortalShell";
-import { StageTimeline, StatusPill, stageLabel } from "@/components/clientes/ServiceViews";
+import { MeetingRequest } from "@/components/clientes/MeetingRequest";
+import { PayButton } from "@/components/clientes/PortalActions";
+import { ActivityTimeline, PaymentBar, StageTimeline, StatusPill, stageLabel } from "@/components/clientes/ServiceViews";
 import { ServiceIcon } from "@/components/icons";
-import { getMe, getOverview, type Overview, type ServiceCard } from "@/lib/clientes-api";
+import { getMeetings, getMe, getOverview, type Overview, type ServiceCard } from "@/lib/clientes-api";
 import { daysUntil, fmtDay, fmtMoney } from "@/lib/clientes-format";
 import { site } from "@/lib/content";
 import { combosFor, offers, serviceBySlug, servicesToDiscover } from "@/lib/portal-offers";
@@ -24,7 +26,7 @@ export default function PanelPage() {
 }
 
 async function Panel() {
-  const [me, overview] = await Promise.all([getMe(), getOverview()]);
+  const [me, overview, meetings] = await Promise.all([getMe(), getOverview(), getMeetings()]);
   if (!me.ok && me.status === 401) redirect("/clientes/entrar?next=/clientes/panel");
   if (!me.ok || !overview.ok) return <Unavailable />;
   const o = overview.data;
@@ -56,6 +58,10 @@ async function Panel() {
         )}
       </section>
 
+      <section aria-labelledby="reunion" className="mt-16">
+        <MeetingRequest services={o.servicios.map((s) => ({ id: s.id, nombre: s.nombre }))} meetings={meetings.ok ? meetings.data : []} />
+      </section>
+
       <ForYou o={o} />
     </PanelShell>
   );
@@ -80,7 +86,9 @@ function Kpis({ o }: { o: Overview }) {
               ? due === 0
                 ? "Vence hoy"
                 : `Vence en ${due} ${due === 1 ? "día" : "días"}`
-              : "Estás al corriente"
+              : o.pendiente_centavos
+                ? "Sin fecha límite"
+                : "Estás al corriente"
         }
         href={o.pendiente_centavos ? "/clientes/panel/pagos" : undefined}
       />
@@ -127,11 +135,9 @@ function Tile({ icon, label, value, foot, href, tone }: { icon: React.ReactNode;
 function ServiceTile({ s }: { s: ServiceCard }) {
   const building = s.etapa !== "operacion";
   const svc = serviceBySlug(s.servicio_slug);
+  const href = `/clientes/panel/servicios/${s.id}`;
   return (
-    <Link
-      href={`/clientes/panel/servicios/${s.id}`}
-      className="group flex h-full flex-col gap-6 rounded-[28px] border border-line bg-paper p-7 transition-[border-color,translate,box-shadow] duration-500 hover:-translate-y-1 hover:border-navy hover:shadow-[0_30px_60px_-35px_rgba(3,20,79,0.45)]"
-    >
+    <article className="group relative flex h-full flex-col gap-6 rounded-[28px] border border-line bg-paper p-7 transition-[border-color,box-shadow] duration-500 hover:border-navy hover:shadow-[0_30px_60px_-35px_rgba(3,20,79,0.45)]">
       <div className="flex items-start gap-5">
         <Ring value={s.avance} size={96} label={`Avance de ${s.nombre}`} tone={building ? "signal" : "navy"} />
         <div className="min-w-0 flex-1">
@@ -139,7 +145,9 @@ function ServiceTile({ s }: { s: ServiceCard }) {
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${building ? "bg-signal/15 text-navy" : "bg-navy text-paper"}`}>{stageLabel(s.etapa)}</span>
             <StatusPill estado={s.estado} />
           </div>
-          <h3 className="display mt-3 text-[1.6rem] leading-[1.1] group-hover:text-navy">{s.nombre}</h3>
+          <h3 className="display mt-3 text-[1.6rem] leading-[1.1]">
+            <Link href={href} className="hover:text-navy">{s.nombre}</Link>
+          </h3>
           {svc && <p className="mt-1 text-sm text-slate">{svc.label ?? svc.title}</p>}
         </div>
       </div>
@@ -157,12 +165,24 @@ function ServiceTile({ s }: { s: ServiceCard }) {
           </div>
         </dl>
       )}
-      {s.ultimo_avance && (
-        <p className="mt-auto border-t border-line pt-4 text-sm text-slate">
-          <span className="font-semibold text-ink">{s.ultimo_avance.titulo}</span> {fmtDay(s.ultimo_avance.publicado_en)}
-        </p>
+      {s.pagos && (
+        <div className="rounded-2xl bg-mist-2 p-5">
+          <PaymentBar
+            p={s.pagos}
+            payButton={s.pagos.cargo_pendiente ? <PayButton chargeId={s.pagos.cargo_pendiente} label="Pagar saldo" /> : undefined}
+          />
+        </div>
       )}
-    </Link>
+      {s.actividad.length > 0 && (
+        <div className="border-t border-line pt-6">
+          <h4 className="text-sm font-semibold text-slate">Cómo va tu proyecto</h4>
+          <div className="mt-4">
+            <ActivityTimeline items={s.actividad} />
+          </div>
+        </div>
+      )}
+      <Link href={href} className="link-underline mt-auto self-start text-sm text-navy">Ver el proyecto completo</Link>
+    </article>
   );
 }
 

@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Identity, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import CITEXT, UUID
+from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.clientes.db import ClientesBase
@@ -286,3 +286,18 @@ class OrderPayment(ClientesBase):
     estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | fallido
     creado_en: Mapped[datetime] = _now()
     actualizado_en: Mapped[datetime] = _now()
+
+
+class MeetingRequest(ClientesBase):
+    """The client asks for a meeting with the team from the panel; the team confirms by email (RLS by client)."""
+
+    __tablename__ = "meeting_requests"
+    id: Mapped[uuid.UUID] = _id()
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("client_users.id", ondelete="CASCADE"))
+    service_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("services.id", ondelete="SET NULL"), nullable=True)
+    motivo: Mapped[str] = mapped_column(Text)
+    modalidad: Mapped[str] = mapped_column(String(20))  # videollamada | llamada | presencial
+    horarios: Mapped[list] = mapped_column(JSONB)  # 1-3 preferred datetimes (iso)
+    estado: Mapped[str] = mapped_column(String(20), default="solicitada")  # solicitada | confirmada | cancelada
+    creado_en: Mapped[datetime] = _now()

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, literal, select
 
-from app.clientes import billing, report
+from app.clientes import billing, emails, report
 from app.clientes import service as identity
 from app.clientes.db import ClientesDB, scope_to_sync
 from app.clientes.models import (
@@ -22,6 +22,7 @@ from app.clientes.models import (
     Client,
     ClientPayment,
     InterestRequest,
+    MeetingRequest,
     Membership,
     Service,
     ServiceMetric,
@@ -413,6 +414,61 @@ async def interest(request: Request, body: InterestIn, db: ClientesDB, auth: Cur
         })
     await db.commit()
     return {"ok": True}
+
+
+# ---------- meetings ----------
+class MeetingIn(BaseModel):
+    service_id: uuid.UUID | None = None
+    motivo: str = Field(min_length=5, max_length=1000)
+    modalidad: Literal["videollamada", "llamada", "presencial"] = "videollamada"
+    horarios: list[datetime] = Field(min_length=1, max_length=3)
+
+
+class MeetingOut(BaseModel):
+    id: uuid.UUID
+    service_id: uuid.UUID | None
+    motivo: str
+    modalidad: str
+    horarios: list[datetime]
+    estado: str
+    creado_en: datetime
+
+
+@router.get("/reuniones", response_model=list[MeetingOut])
+async def meetings(db: ClientesDB, auth: Current) -> list[MeetingRequest]:
+    rows = list(await db.scalars(select(MeetingRequest).order_by(MeetingRequest.creado_en.desc()).limit(20)))
+    await db.commit()
+    return rows
+
+
+@router.post("/reuniones", response_model=MeetingOut, status_code=201)
+@limiter.limit("5/hour")
+async def request_meeting(request: Request, body: MeetingIn, db: ClientesDB, auth: Current) -> MeetingRequest:
+    now = datetime.now(UTC)
+    slots = []
+    for h in body.horarios:
+        if h.tzinfo is None:  # the browser sends local wall time: the clients' calendar is Mexico City
+            h = h.replace(tzinfo=billing.TZ)
+        if h <= now or h > now + timedelta(days=90):
+            raise ApiError(422, "HORARIO_INVALIDO", "Elige horarios futuros dentro de los próximos 3 meses.")
+        slots.append(h)
+    svc = await _service_or_404(db, body.service_id) if body.service_id else None
+    row = MeetingRequest(
+        id=uuid.uuid4(), client_id=auth.user.client_id, user_id=auth.user.id, service_id=svc.id if svc else None,
+        motivo=body.motivo.strip(), modalidad=body.modalidad, horarios=[h.isoformat() for h in slots], creado_en=now,
+    )
+    db.add(row)
+    client = await db.get(Client, auth.user.client_id)
+    variables = {
+        "nombre": auth.user.nombre or auth.user.email, "email": auth.user.email, "empresa": client.nombre if client else "",
+        "servicio": svc.nombre if svc else "", "modalidad": body.modalidad, "horarios": row.horarios, "motivo": row.motivo,
+    }
+    outbox.enqueue(db, emails.REUNION_CLIENTE, "reunion", str(row.id), {"email": auth.user.email, "variables": variables})
+    outbox.enqueue(db, emails.REUNION_EQUIPO, "reunion", str(row.id),
+                   {"email": get_settings().lead_notify_to, "reply_to": auth.user.email, "variables": variables})
+    identity.audit(db, "reunion_solicitada", "ok", user_id=auth.user.id, email=auth.user.email)
+    await db.commit()
+    return row
 
 
 # ---------- monthly report ----------

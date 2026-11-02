@@ -19,6 +19,8 @@ RESTABLECER = "cliente_restablecer"
 CONTRASENA_CAMBIADA = "cliente_contrasena_cambiada"
 PEDIDO_PAGADO = "cliente_pedido_pagado"
 PEDIDO_PAGADO_EQUIPO = "equipo_pedido_pagado"
+REUNION_CLIENTE = "cliente_reunion_solicitada"
+REUNION_EQUIPO = "equipo_reunion_solicitada"
 SECRET_TYPES = frozenset({INVITACION, RESTABLECER, PEDIDO_PAGADO})
 
 
@@ -33,6 +35,10 @@ def render(tipo: str, variables: dict) -> tpl.Mail:
         return tpl.order_paid(variables)
     if tipo == PEDIDO_PAGADO_EQUIPO:
         return tpl.owner_order_paid(variables)
+    if tipo == REUNION_CLIENTE:
+        return tpl.meeting_requested_client(variables)
+    if tipo == REUNION_EQUIPO:
+        return tpl.meeting_requested_team(variables)
     raise ValueError(f"plantilla desconocida: {tipo}")
 
 
@@ -43,7 +49,8 @@ def build(event, *, sender: str) -> EmailMessage:
     msg["Subject"] = mail.subject
     msg["From"] = formataddr(("CODEX AI Consulting", sender))
     msg["To"] = d["email"]
-    msg["Reply-To"] = sender
+    # Team notices answer straight to the client (like web leads); client emails answer to the team.
+    msg["Reply-To"] = d.get("reply_to") or sender
     msg["Message-ID"] = make_msgid(idstring=f"clientes-{event.tipo}-{event.id}", domain="codexaiconsulting.com")
     msg.set_content(mail.text)
     msg.add_alternative(mail.html, subtype="html")
@@ -66,5 +73,7 @@ HANDLERS = {
     CONTRASENA_CAMBIADA: deliver,
     PEDIDO_PAGADO: deliver,
     PEDIDO_PAGADO_EQUIPO: deliver,
+    REUNION_CLIENTE: deliver,
+    REUNION_EQUIPO: deliver,
     INTERES: lead_mail.deliver,
 }

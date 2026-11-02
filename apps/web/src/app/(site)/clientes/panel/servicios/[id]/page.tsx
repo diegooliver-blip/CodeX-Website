@@ -3,9 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DownloadButton } from "@/components/clientes/AuthForms";
 import { Bars } from "@/components/clientes/Charts";
-import { SettingsForm } from "@/components/clientes/PortalActions";
+import { PayButton, SettingsForm } from "@/components/clientes/PortalActions";
 import { PanelShell } from "@/components/clientes/PortalShell";
-import { fmtDate, Progress, StageTimeline, StatusPill, stageLabel } from "@/components/clientes/ServiceViews";
+import { fmtDate, PaymentBar, Progress, StageTimeline, StatusPill, stageLabel } from "@/components/clientes/ServiceViews";
 import { getMetrics, getService, getServiceSettings, type MetricSeries } from "@/lib/clientes-api";
 import { fmtCompact, fmtDay } from "@/lib/clientes-format";
 
@@ -54,6 +54,18 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
               {s.fecha_estimada && <p className="text-sm text-slate">Entrega estimada: {fmtDate(s.fecha_estimada)}</p>}
             </div>
           </section>
+
+          {s.pagos && (
+            <section className="rounded-[28px] border border-line p-7 md:p-8" aria-labelledby="pagos-servicio">
+              <h2 id="pagos-servicio" className="display text-2xl">Pagos del proyecto</h2>
+              <div className="mt-6">
+                <PaymentBar
+                  p={s.pagos}
+                  payButton={s.pagos.cargo_pendiente ? <PayButton chargeId={s.pagos.cargo_pendiente} label="Pagar saldo" /> : undefined}
+                />
+              </div>
+            </section>
+          )}
 
           {metrics.ok && metrics.data.length > 0 && <Metrics series={metrics.data} />}
 

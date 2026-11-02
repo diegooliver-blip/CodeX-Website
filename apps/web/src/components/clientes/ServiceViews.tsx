@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { STAGES, type ServiceCard as Card, type Stage, type Uptime } from "@/lib/clientes-api";
+import { type Activity, STAGES, type ServiceCard as Card, type ServicePayments, type Stage, type Uptime } from "@/lib/clientes-api";
+import { fmtMoney } from "@/lib/clientes-format";
 
 const fmtDate = (iso: string) =>
   new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Mexico_City" }).format(
@@ -90,3 +91,57 @@ export function ServiceCardView({ s }: { s: Card }) {
 }
 
 export { fmtDate };
+
+/** Paid vs. pending for one service, with the button to pay the next charge. */
+export function PaymentBar({ p, payButton }: { p: ServicePayments; payButton?: React.ReactNode }) {
+  const pct = p.total_centavos ? Math.round((p.pagado_centavos / p.total_centavos) * 100) : 0;
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+        <span className="text-slate">
+          Pagado <span className="font-semibold text-ink">{fmtMoney(p.pagado_centavos, p.moneda)}</span> de {fmtMoney(p.total_centavos, p.moneda)}
+        </span>
+        <span className={p.pendiente_centavos ? "font-semibold text-ink" : "text-slate"}>
+          {p.pendiente_centavos ? `Faltan ${fmtMoney(p.pendiente_centavos, p.moneda)}` : "Liquidado"}
+        </span>
+      </div>
+      <div
+        className="mt-2 h-2.5 overflow-hidden rounded-full bg-mist"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Porcentaje pagado"
+      >
+        <div className="h-full rounded-full bg-navy" style={{ width: `${pct}%` }} />
+      </div>
+      {payButton && p.pendiente_centavos > 0 && <div className="mt-4">{payButton}</div>}
+    </div>
+  );
+}
+
+/** What has happened on the project, newest first: published progress updates and received payments. */
+export function ActivityTimeline({ items, limit = 4 }: { items: Activity[]; limit?: number }) {
+  if (!items.length) return null;
+  return (
+    <ol className="relative space-y-5 border-l border-line pl-6" aria-label="Línea del tiempo del proyecto">
+      {items.slice(0, limit).map((a, i) => (
+        <li key={`${a.fecha}-${i}`} className="relative">
+          <span
+            aria-hidden
+            className={`absolute -left-[1.78rem] top-1 size-3 rounded-full ring-4 ring-paper ${a.tipo === "pago" ? "bg-navy" : i === 0 ? "bg-ember" : "bg-signal"}`}
+          />
+          <p className="text-xs text-slate">
+            {fmtDate(a.fecha)}
+            {a.tipo === "pago" && <span className="ml-2 font-semibold text-navy">Pago recibido</span>}
+          </p>
+          <p className="mt-0.5 text-[0.95rem] font-semibold leading-snug">
+            {a.titulo}
+            {a.monto_centavos !== null && <span className="font-normal text-slate"> {fmtMoney(a.monto_centavos)}</span>}
+          </p>
+          {a.detalle && <p className="mt-1 line-clamp-2 text-sm text-slate">{a.detalle}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}

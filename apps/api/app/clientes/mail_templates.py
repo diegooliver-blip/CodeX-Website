@@ -171,3 +171,46 @@ def password_changed(d: dict) -> Mail:
     body = _p(f"Hola {escape(d.get('nombre', ''))}. {intro}")
     return Mail(subject="Tu contraseña de CODEX cambió", html=layout(preheader=intro, title="Contraseña cambiada", body_html=body),
                 text=intro + _text_footer())
+
+
+# ---------- meetings ----------
+MODALIDAD = {"videollamada": "Videollamada", "llamada": "Llamada telefónica", "presencial": "Presencial"}
+
+
+def _slots(horarios: list[str]) -> list[str]:
+    from app.clientes.billing import TZ
+
+    out = []
+    for h in horarios:
+        dt = datetime.fromisoformat(h).astimezone(TZ)
+        out.append(dt.strftime("%d/%m/%Y, %H:%M h"))
+    return out
+
+
+def meeting_requested_client(d: dict) -> Mail:
+    """`d`: nombre, servicio, modalidad, horarios (iso), motivo."""
+    slots = _slots(d["horarios"])
+    rows = [("Modalidad", MODALIDAD.get(d["modalidad"], d["modalidad"]))] + [(f"Opción {i}", s) for i, s in enumerate(slots, 1)]
+    if d.get("servicio"):
+        rows.insert(0, ("Proyecto", d["servicio"]))
+    intro = "Recibimos tu solicitud de reunión. Te confirmamos el horario por correo en menos de un día hábil."
+    body = _p(f"Hola {escape(d['nombre'].split(' ')[0])}. {intro}") + _rows(rows) + _p("") + _p(f"Motivo: {escape(d['motivo'])}")
+    return Mail(
+        subject="Recibimos tu solicitud de reunión",
+        html=layout(preheader=intro, title="Solicitud de reunión", body_html=body),
+        text=f"Hola {d['nombre']}. {intro}\n\n" + "\n".join(f"{a}: {b}" for a, b in rows) + f"\nMotivo: {d['motivo']}" + _text_footer(),
+    )
+
+
+def meeting_requested_team(d: dict) -> Mail:
+    slots = _slots(d["horarios"])
+    rows = [("Cliente", f"{d['nombre']} <{d['email']}>"), ("Empresa", d.get("empresa", "")),
+            ("Proyecto", d.get("servicio") or "General"), ("Modalidad", MODALIDAD.get(d["modalidad"], d["modalidad"]))]
+    rows += [(f"Opción {i}", s) for i, s in enumerate(slots, 1)]
+    body = _p("Un cliente pidió una reunión desde su panel. Respóndele este correo para confirmar el horario.") + _rows(rows)
+    body += _p("") + _p(f"Motivo: {escape(d['motivo'])}")
+    return Mail(
+        subject=f"Reunión solicitada: {d['nombre']} ({slots[0]})",
+        html=layout(preheader="Nueva solicitud de reunión", title="Reunión solicitada", body_html=body),
+        text="Reunión solicitada.\n" + "\n".join(f"{a}: {b}" for a, b in rows) + f"\nMotivo: {d['motivo']}",
+    )

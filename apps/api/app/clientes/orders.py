@@ -188,5 +188,5 @@ async def provision(db: AsyncSession, order: Order, pago: OrderPayment) -> None:
     outbox.enqueue(db, emails.PEDIDO_PAGADO, "order", str(order.id), {"email": order.email, "variables": variables})
     team = {k: v for k, v in variables.items() if k not in ("enlace", "referencia")}
     outbox.enqueue(db, emails.PEDIDO_PAGADO_EQUIPO, "order", str(order.id),
-                   {"email": get_settings().lead_notify_to, "variables": team})
+                   {"email": get_settings().lead_notify_to, "reply_to": order.email, "variables": team})
     identity.audit(db, "pedido_pagado", "ok", user_id=user.id, email=order.email)
