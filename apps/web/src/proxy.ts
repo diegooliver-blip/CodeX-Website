@@ -41,6 +41,8 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname === "/portal/login") return NextResponse.next();
+  // Central's static files and the meeting links it emails are public; Central guards everything else too.
+  if (/^\/portal\/central\/(_next\/static\/|junta\/|logo)/.test(pathname)) return NextResponse.next();
 
   const access = request.cookies.get(ACCESS_COOKIE)?.value;
   const refresh = request.cookies.get(REFRESH_COOKIE)?.value;

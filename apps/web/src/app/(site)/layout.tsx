@@ -1,5 +1,6 @@
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { Medicion } from "@/components/Medicion";
 import { MotionRoot } from "@/components/motion/MotionRoot";
 import { serviceGroups, site } from "@/lib/content";
 
@@ -21,6 +22,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <main id="contenido">{children}</main>
       <SiteFooter />
       <MotionRoot />
+      <Medicion />
     </>
   );
 }

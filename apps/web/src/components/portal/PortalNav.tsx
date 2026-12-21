@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Database, Gauge, LogOut, ShieldCheck, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpen, ChartNoAxesCombined, Database, Gauge, LogOut, ShieldCheck, Users } from "lucide-react";
+import { portal } from "@/lib/portal-client";
 
 const items = [
   { href: "/portal", label: "Resumen", icon: Gauge },
@@ -12,6 +14,10 @@ const items = [
 ];
 
 export function PortalNav() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    portal<{ role: string }>("me").then((me) => setAdmin(me.role === "admin")).catch(() => {});
+  }, []);
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     // Full reload on purpose: drops every cached portal view along with the session.
@@ -20,6 +26,13 @@ export function PortalNav() {
   }
   return (
     <nav aria-label="Portal" className="mt-6 flex gap-1 overflow-x-auto md:mt-10 md:flex-col">
+      {admin && (
+        // Plain link: Central is another app behind a rewrite, so it needs a full page load.
+        <a href="/portal/central/panel" className="flex shrink-0 items-center gap-3 rounded-lg bg-mist px-3 py-2.5 text-[0.95rem] text-ink">
+          <ChartNoAxesCombined className="size-4 text-navy" aria-hidden />
+          Central
+        </a>
+      )}
       {items.map(({ href, label, icon: Icon }) => (
         <Link key={href} href={href} className="flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-[0.95rem] text-ink/80 hover:bg-mist hover:text-ink">
           <Icon className="size-4 text-navy" aria-hidden />
