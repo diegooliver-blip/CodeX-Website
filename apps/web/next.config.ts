@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 // The monorepo root holds /content (shared with the API's RAG index).
 const repoRoot = path.join(__dirname, "../..");
 
+// CodeX Central: the owner's private panel, a separate app mounted inside the portal. It checks the portal session itself.
+const CENTRAL = process.env.CENTRAL_URL ?? "https://codex-central.vercel.app";
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -22,6 +25,17 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/portal/central", destination: `${CENTRAL}/portal/central` },
+        { source: "/portal/central/:path*", destination: `${CENTRAL}/portal/central/:path*` },
+        { source: "/api/central/evento", destination: `${CENTRAL}/portal/central/api/evento` },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
   async headers() {
     return [
