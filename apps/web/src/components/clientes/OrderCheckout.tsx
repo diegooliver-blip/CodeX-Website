@@ -30,7 +30,7 @@ async function post(path: string, body: unknown) {
   return { ok: !!res?.ok, data: await res?.json().catch(() => null) };
 }
 
-function Summary({ order }: { order: PublicOrder }) {
+function Summary({ order, paid = false }: { order: PublicOrder; paid?: boolean }) {
   const saldo = order.total_centavos - order.anticipo_centavos;
   const rows: [string, string][] = [["Total del proyecto", fmtMoney(order.total_centavos, order.moneda)]];
   if (saldo > 0) rows.push(["Saldo después", fmtMoney(saldo, order.moneda)]);
@@ -47,7 +47,7 @@ function Summary({ order }: { order: PublicOrder }) {
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-4 py-4">
-          <dt className="font-semibold">{saldo > 0 ? "Anticipo a pagar hoy" : "A pagar hoy"}</dt>
+          <dt className="font-semibold">{paid ? (saldo > 0 ? "Anticipo pagado" : "Pagado") : saldo > 0 ? "Anticipo a pagar hoy" : "A pagar hoy"}</dt>
           <dd className="display text-2xl">{fmtMoney(order.anticipo_centavos, order.moneda)}</dd>
         </div>
       </dl>
@@ -93,6 +93,7 @@ function usePaymentState(token: string, pago: string | null, initial: PublicOrde
 
 export function OrderCheckout({ token, order, returnedPago }: { token: string; order: PublicOrder; returnedPago: string | null }) {
   const [captcha, setCaptcha] = useState("");
+  const [captchaKey, setCaptchaKey] = useState(0); // a token works once: a new key renders a fresh challenge
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [state, setState] = usePaymentState(token, returnedPago, order.estado);
@@ -109,7 +110,7 @@ export function OrderCheckout({ token, order, returnedPago }: { token: string; o
   if (state === "pagado") {
     return (
       <>
-        <Summary order={order} />
+        <Summary order={order} paid />
         <div className="mt-6"><Done /></div>
       </>
     );
@@ -132,6 +133,8 @@ export function OrderCheckout({ token, order, returnedPago }: { token: string; o
       return;
     }
     setBusy(false);
+    setCaptcha("");
+    setCaptchaKey((k) => k + 1);
     setError(errorMessage(data, "No se pudo abrir el pago. Intenta de nuevo."));
   };
 
@@ -163,8 +166,8 @@ export function OrderCheckout({ token, order, returnedPago }: { token: string; o
           )}
           {order.pago_en_linea ? (
             <div className="mt-6">
-              <Turnstile onToken={onToken} />
-              <button type="button" disabled={busy} onClick={pay} className="btn btn-primary mt-3 min-h-12 w-full justify-center">
+              <Turnstile key={captchaKey} onToken={onToken} />
+              <button type="button" disabled={busy || !captcha} onClick={pay} className="btn btn-primary mt-3 min-h-12 w-full justify-center disabled:opacity-60">
                 {busy ? "Abriendo Mercado Pago…" : `Pagar ${fmtMoney(order.anticipo_centavos, order.moneda)}`}
               </button>
               <p className="mt-3 flex items-center gap-2 text-xs text-slate">
