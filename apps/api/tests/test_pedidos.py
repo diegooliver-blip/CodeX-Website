@@ -196,6 +196,115 @@ async def test_mercadopago_notice_provisions_the_order(client, admin_headers, mo
     assert (await _receipt(email))["variables"]["referencia"] == "987"
 
 
+async def _alerts(entidad_id: str) -> list[dict]:
+    async with ClientesSession() as db:
+        rows = await db.execute(text(
+            "SELECT datos FROM outbox_events WHERE tipo = :t AND entidad_id = :i ORDER BY id"
+        ), {"t": emails.PAGO_POR_REVISAR, "i": entidad_id})
+        return [d["variables"] for d in rows.scalars()]
+
+
+def _gateway(monkeypatch, pagos: dict):
+    """Mercado Pago with `pagos`: notice id -> (reference, status, amount)."""
+    from app.clientes import billing
+
+    monkeypatch.setattr(get_settings(), "payment_provider", "mercadopago")
+    monkeypatch.setattr(get_settings(), "mercadopago_access_token", "TEST-token")
+
+    async def fake_mp(method, path, **kw):
+        ref, status, monto = pagos[path.rsplit("/", 1)[-1]]
+        return {"status": status, "external_reference": ref, "transaction_amount": monto, "currency_id": "MXN"}
+
+    monkeypatch.setattr(billing, "_mp_request", fake_mp)
+
+
+async def _notice(client, data_id: str) -> dict:
+    res = await client.post("/v1/clientes/pagos/webhook/mercadopago", json={"type": "payment", "data": {"id": data_id}})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+async def test_refunded_down_payment_is_no_longer_shown_as_paid(client, admin_headers, monkeypatch, mock_gateway):
+    email = _email()
+    o = await _order(client, admin_headers, email=email)
+    pago = (await client.post(f"/v1/clientes/pedidos/{_token(o)}/checkout", json={"captcha": "ok"})).json()["pago_id"]
+    n = uuid.uuid4().hex
+    pagos = {n: (f"pedido:{pago}", "approved", 20000.0)}
+    _gateway(monkeypatch, pagos)
+    await _notice(client, n)
+    token = parse_qs(urlparse((await _receipt(email))["variables"]["enlace"]).query)["token"][0]
+    h = session_headers((await activate(client, token))["sesion"])
+
+    pagos[n] = (f"pedido:{pago}", "refunded", 20000.0)
+    assert (await _notice(client, n))["estado"] == "reembolsado"
+    await _notice(client, n)  # replay
+    card = (await client.get("/v1/clientes/resumen", headers=h)).json()["servicios"][0]["pagos"]
+    assert card["pagado_centavos"] == 0 and card["pendiente_centavos"] == 4_000_000
+    assert [a["motivo"] for a in await _alerts(o["id"])] == ["reembolso"]
+
+
+async def test_second_payment_of_an_order_alerts_the_team_once(client, admin_headers, monkeypatch, mock_gateway):
+    o = await _order(client, admin_headers, email=_email())
+    a, b = [(await client.post(f"/v1/clientes/pedidos/{_token(o)}/checkout", json={"captcha": "ok"})).json()["pago_id"] for _ in range(2)]
+    n1, n2 = uuid.uuid4().hex, uuid.uuid4().hex
+    pagos = {n1: (f"pedido:{a}", "approved", 20000.0), n2: (f"pedido:{b}", "approved", 20000.0)}
+    _gateway(monkeypatch, pagos)
+    for n in (n1, n2, n2):
+        await _notice(client, n)
+    alerts = await _alerts(o["id"])
+    assert [x["motivo"] for x in alerts] == ["duplicado"] and alerts[0]["referencia"] == n2
+
+    # Refunding the extra payment must not touch the one that counts.
+    pagos[n2] = (f"pedido:{b}", "refunded", 20000.0)
+    await _notice(client, n2)
+    async with ClientesSession() as db:
+        await db.execute(text("SELECT set_config('app.contexto', 'sync', true)"))
+        estado = await db.scalar(text("SELECT estado FROM charges WHERE mc_charge_id = :c"), {"c": f"web-{uuid.UUID(o['id']).hex}-anticipo"})
+    assert estado == "pagado"
+
+
+async def test_payment_after_cancelling_alerts_the_team(client, admin_headers, monkeypatch, mock_gateway):
+    email = _email()
+    o = await _order(client, admin_headers, email=email)
+    pago = (await client.post(f"/v1/clientes/pedidos/{_token(o)}/checkout", json={"captcha": "ok"})).json()["pago_id"]
+    await client.post(f"/admin/pedidos/{o['id']}/cancelar", headers=admin_headers)
+    n = uuid.uuid4().hex
+    _gateway(monkeypatch, {n: (f"pedido:{pago}", "approved", 20000.0)})
+    await _notice(client, n)
+    assert [a["motivo"] for a in await _alerts(o["id"])] == ["cancelado"]
+    assert await _receipt(email) is None  # no account, no receipt
+
+
+async def test_balance_paid_twice_alerts_the_team(client, admin_headers, monkeypatch, mock_gateway):
+    email = _email()
+    await _pay(client, await _order(client, admin_headers, email=email))
+    token = parse_qs(urlparse((await _receipt(email))["variables"]["enlace"]).query)["token"][0]
+    h = session_headers((await activate(client, token))["sesion"])
+    cargo = (await client.get("/v1/clientes/resumen", headers=h)).json()["servicios"][0]["pagos"]["cargo_pendiente"]
+    urls = [(await client.post(f"/v1/clientes/pagos/{cargo}/checkout", headers=h)).json()["url"] for _ in range(2)]
+    a, b = [parse_qs(urlparse(u).query)["pago"][0] for u in urls]
+    n1, n2 = uuid.uuid4().hex, uuid.uuid4().hex
+    pagos = {n1: (f"clientes:{a}", "approved", 20000.0), n2: (f"clientes:{b}", "approved", 20000.0)}
+    _gateway(monkeypatch, pagos)
+    await _notice(client, n1)
+    await _notice(client, n2)
+    assert [x["motivo"] for x in await _alerts(cargo)] == ["duplicado"]
+
+    # Refunding the duplicate leaves the balance paid.
+    pagos[n2] = (f"clientes:{b}", "refunded", 20000.0)
+    await _notice(client, n2)
+    assert (await client.get("/v1/clientes/resumen", headers=h)).json()["servicios"][0]["pagos"]["pendiente_centavos"] == 0
+
+
+def test_payment_alert_email_renders_for_every_reason():
+    from app.clientes.mail_templates import payment_alert
+
+    for motivo in ("duplicado", "cancelado", "reembolso"):
+        mail = payment_alert({"motivo": motivo, "nombre": "<i>Ana</i>", "email": "ana@example.com", "concepto": "Agente",
+                              "monto": 2_000_000, "moneda": "MXN", "referencia": "987"})
+        assert "$20,000.00 MXN" in mail.text and "987" in mail.text and "<i>" not in mail.html
+
+
 def test_receipt_email_is_branded_and_escaped():
     from app.clientes.mail_templates import order_paid
 

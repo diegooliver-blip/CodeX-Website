@@ -283,7 +283,7 @@ class OrderPayment(ClientesBase):
     referencia: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
     monto_centavos: Mapped[int] = mapped_column(BigInteger)
     moneda: Mapped[str] = mapped_column(String(3), default="MXN")
-    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | fallido
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | fallido | reembolsado
     creado_en: Mapped[datetime] = _now()
     actualizado_en: Mapped[datetime] = _now()
 

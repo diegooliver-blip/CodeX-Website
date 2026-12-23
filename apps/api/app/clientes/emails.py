@@ -23,6 +23,7 @@ REUNION_CLIENTE = "cliente_reunion_solicitada"
 REUNION_EQUIPO = "equipo_reunion_solicitada"
 AVANCES_POR_APROBAR = "equipo_avances_por_aprobar"
 AVANCE_PUBLICADO = "cliente_avance_publicado"
+PAGO_POR_REVISAR = "equipo_pago_por_revisar"
 SECRET_TYPES = frozenset({INVITACION, RESTABLECER, PEDIDO_PAGADO})
 
 
@@ -37,6 +38,8 @@ def render(tipo: str, variables: dict) -> tpl.Mail:
         return tpl.order_paid(variables)
     if tipo == PEDIDO_PAGADO_EQUIPO:
         return tpl.owner_order_paid(variables)
+    if tipo == PAGO_POR_REVISAR:
+        return tpl.payment_alert(variables)
     if tipo == REUNION_CLIENTE:
         return tpl.meeting_requested_client(variables)
     if tipo == REUNION_EQUIPO:
@@ -79,6 +82,7 @@ HANDLERS = {
     CONTRASENA_CAMBIADA: deliver,
     PEDIDO_PAGADO: deliver,
     PEDIDO_PAGADO_EQUIPO: deliver,
+    PAGO_POR_REVISAR: deliver,
     REUNION_CLIENTE: deliver,
     REUNION_EQUIPO: deliver,
     AVANCES_POR_APROBAR: deliver,

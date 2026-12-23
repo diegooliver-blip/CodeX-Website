@@ -151,6 +151,26 @@ def owner_order_paid(d: dict) -> Mail:
     )
 
 
+ALERTA = {
+    "duplicado": ("Pago duplicado", "Un cliente pagó dos veces lo mismo. El segundo pago entró a Mercado Pago: devuélvelo desde ahí."),
+    "cancelado": ("Pago de un pedido cancelado", "Entró un pago de un pedido que ya habías cancelado. No se creó la cuenta: devuélvelo o crea un pedido nuevo."),
+    "reembolso": ("Pago devuelto", "Mercado Pago devolvió este pago (reembolso o contracargo). El cargo volvió a quedar pendiente si no tenía otro pago."),
+}
+
+
+def payment_alert(d: dict) -> Mail:
+    """Money the team has to look at. `d`: motivo, nombre, email, concepto, monto (centavos), moneda, referencia."""
+    title, intro = ALERTA[d["motivo"]]
+    monto = money(d["monto"], d.get("moneda", "MXN"))
+    rows = [("Cliente", f"{d['nombre']} <{d['email']}>"), ("Concepto", d["concepto"]), ("Monto", monto),
+            ("Referencia de Mercado Pago", d["referencia"])]
+    return Mail(
+        subject=f"{title}: {d['nombre']} ({monto})",
+        html=layout(preheader=intro, title=title, body_html=_p(intro) + _rows(rows)),
+        text=intro + "\n" + "\n".join(f"{a}: {b}" for a, b in rows),
+    )
+
+
 # ---------- identity links ----------
 def access_link(tipo: str, d: dict) -> Mail:
     """Invitation or password reset. `d`: nombre, enlace, vigencia_horas."""

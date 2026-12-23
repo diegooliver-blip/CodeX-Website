@@ -109,11 +109,27 @@ async def apply_payment(db: AsyncSession, pago_id: uuid.UUID, estado: str, refer
         if order is not None and order.estado == "abierto":
             await provision(db, order, pago)
         elif order is not None:
-            # Paid twice (two tabs) or after cancelling: keep the money on record and let the team refund it.
-            log.warning("pedido_pago_extra: pedido %s en estado %s", order.id, order.estado)
+            # Paid twice (two tabs) or after cancelling: keep the money on record and ask the team to refund it.
+            _alert(db, "cancelado" if order.estado == "cancelado" else "duplicado", order, pago)
     elif estado == "fallido" and pago.estado == "pendiente":
         pago.estado, pago.actualizado_en = "fallido", now
+    elif estado == "reembolsado" and pago.estado == "pagado":
+        pago.estado, pago.actualizado_en = "reembolsado", now
+        # Only the payment that provisioned the order has a copy in the client's history; an extra one doesn't.
+        copia = await db.scalar(select(ClientPayment).where(ClientPayment.referencia == f"pedido-{pago.referencia}"))
+        if copia is not None:
+            copia.estado, copia.actualizado_en = "reembolsado", now
+            await db.flush()
+            if copia.charge_id:
+                await billing.reopen_charge(db, copia.charge_id, copia.id)
+        if (order := await db.get(Order, pago.order_id)) is not None:
+            _alert(db, "reembolso", order, pago)
     return pago
+
+
+def _alert(db: AsyncSession, motivo: str, order: Order, pago: OrderPayment) -> None:
+    billing.alert_team(db, motivo, order.id, nombre=order.nombre, email=order.email, concepto=order.concepto,
+                       monto=pago.monto_centavos, moneda=pago.moneda, referencia=pago.referencia)
 
 
 async def provision(db: AsyncSession, order: Order, pago: OrderPayment) -> None:
