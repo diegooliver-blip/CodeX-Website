@@ -28,6 +28,15 @@ test("@mobile the owner sees one menu with nothing repeated", async ({ page, bas
   expect(labels).not.toContain("Leads");
 });
 
+test("a prospect from Central arrives filled in", async ({ page, baseURL }) => {
+  await as(page, "admin", baseURL!);
+  await page.goto("/portal/pedidos#email=ana%40example.com&nombre=Ana+Prueba&empresa=Taller");
+  await expect(page.getByLabel("Correo del cliente")).toHaveValue("ana@example.com");
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Ana Prueba");
+  await expect(page.getByLabel("Empresa")).toHaveValue("Taller");
+  await expect(page).toHaveURL(/\/portal\/pedidos$/);
+});
+
 test("each role lands where it works", async ({ page, baseURL }) => {
   await as(page, "admin", baseURL!);
   await page.goto("/portal");
