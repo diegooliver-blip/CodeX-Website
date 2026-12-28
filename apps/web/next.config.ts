@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // Leads are worked only in Central, as "Prospectos".
+    return [{ source: "/portal/leads", destination: "/portal/central/panel/prospectos", permanent: false }];
+  },
   async rewrites() {
     return {
       beforeFiles: [

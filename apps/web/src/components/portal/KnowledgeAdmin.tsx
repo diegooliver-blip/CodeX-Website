@@ -46,9 +46,9 @@ export function KnowledgeAdmin() {
 
   return (
     <>
-      <h1 className="display text-5xl">Conocimiento</h1>
+      <h1 className="display text-5xl">Asistente del sitio</h1>
       <p className="mt-3 max-w-2xl text-slate">
-        Lo que el asistente puede consultar. Los servicios, proyectos y cursos publicados se indexan solos al reindexar;
+        Lo que puede consultar el asistente que contesta en tu página web. Los servicios, proyectos y cursos publicados se indexan solos al reindexar;
         aquí también puedes subir documentos propios (PDF, Markdown o texto, máximo 15 MB).
       </p>
       <div className="mt-8 flex flex-wrap items-center gap-3">

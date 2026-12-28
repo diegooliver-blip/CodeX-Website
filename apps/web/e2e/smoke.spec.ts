@@ -12,12 +12,12 @@ function trackErrors(page: Page) {
 }
 
 async function login(page: Page) {
-  await page.goto("/portal");
+  await page.goto("/portal/cursos");
   await expect(page).toHaveURL(/\/portal\/login/);
   await page.getByLabel("Correo", { exact: true }).fill(ADMIN_EMAIL);
   await page.getByLabel("Contraseña").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Ingresar" }).click();
-  await expect(page.getByRole("heading", { name: /Hola/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Cursos", level: 1 })).toBeVisible({ timeout: 20_000 });
 }
 
 test("public pages render without console errors @mobile", async ({ page }) => {
