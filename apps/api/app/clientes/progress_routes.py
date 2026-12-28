@@ -158,7 +158,10 @@ async def draft_now(service_id: uuid.UUID, db: ClientesDB, user: AdminUser) -> D
 @router.get("/borradores", response_model=list[DraftOut])
 async def drafts(db: ClientesDB, user: AdminUser, estado: Literal["pendiente", "publicado", "descartado"] = "pendiente") -> list[DraftOut]:
     await scope_to_sync(db)
-    rows = list(await db.scalars(select(UpdateDraft).where(UpdateDraft.estado == estado).order_by(UpdateDraft.creado_en.desc()).limit(100)))
+    rows = list(await db.scalars(
+        select(UpdateDraft).join(Client, Client.id == UpdateDraft.client_id)
+        .where(UpdateDraft.estado == estado, Client.es_demo.is_(False)).order_by(UpdateDraft.creado_en.desc()).limit(100)
+    ))
     out = [await _draft_out(db, d) for d in rows]
     await db.commit()
     return out
