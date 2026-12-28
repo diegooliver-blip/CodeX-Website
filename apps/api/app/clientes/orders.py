@@ -44,6 +44,11 @@ def pay_link(order: Order) -> str:
     return f"{get_settings().portal_url.rstrip('/')}/pagar/{order.token_publico}"
 
 
+def charge_ref(order: Order, clave: str) -> str:
+    """Stable id of the charge an order creates: "anticipo" or "saldo"."""
+    return f"web-{order.id.hex}-{clave}"
+
+
 def new_order(**fields) -> Order:
     return Order(id=uuid.uuid4(), token_publico=secrets.token_urlsafe(24), **fields)
 
@@ -161,7 +166,7 @@ async def provision(db: AsyncSession, order: Order, pago: OrderPayment) -> None:
 
     anticipo_total = order.anticipo_centavos == order.total_centavos
     anticipo = Charge(
-        id=uuid.uuid4(), client_id=client.id, service_id=svc.id, mc_charge_id=f"web-{tag}-anticipo",
+        id=uuid.uuid4(), client_id=client.id, service_id=svc.id, mc_charge_id=charge_ref(order, "anticipo"),
         concepto=order.concepto if anticipo_total else f"Anticipo: {order.concepto}",
         monto_centavos=order.anticipo_centavos, moneda=order.moneda, emitido_en=hoy,
         estado="pagado", pagado_en=now,
@@ -170,7 +175,7 @@ async def provision(db: AsyncSession, order: Order, pago: OrderPayment) -> None:
     saldo = order.total_centavos - order.anticipo_centavos
     if saldo > 0:
         db.add(Charge(
-            id=uuid.uuid4(), client_id=client.id, service_id=svc.id, mc_charge_id=f"web-{tag}-saldo",
+            id=uuid.uuid4(), client_id=client.id, service_id=svc.id, mc_charge_id=charge_ref(order, "saldo"),
             concepto=f"Saldo: {order.concepto}", monto_centavos=saldo, moneda=order.moneda, emitido_en=hoy,
         ))
     await db.flush()

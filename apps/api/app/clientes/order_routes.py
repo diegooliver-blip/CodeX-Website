@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.clientes import billing, orders
 from app.clientes import service as identity
 from app.clientes.db import ClientesDB, scope_to_sync
-from app.clientes.models import ClientUser, Order, OrderPayment
+from app.clientes.models import Charge, ClientUser, Order, OrderPayment
 from app.clientes.turnstile import require_human
 from app.config import get_settings
 from app.errors import ApiError
@@ -60,6 +60,14 @@ class OrderIn(BaseModel):
         return self
 
 
+class ChargeState(BaseModel):
+    clave: Literal["anticipo", "saldo"]
+    concepto: str
+    monto_centavos: int
+    estado: Literal["pendiente", "pagado", "anulado"]
+    pagado_en: datetime | None
+
+
 class OrderOut(BaseModel):
     id: uuid.UUID
     folio: int
@@ -76,6 +84,8 @@ class OrderOut(BaseModel):
     creado_por: str
     creado_en: datetime
     pagado_en: datetime | None
+    # What is collected today. `estado` stays "pagado" after a refund; the refunded charge goes back to pendiente here.
+    cobros: list[ChargeState] = []
 
 
 class PublicOrder(BaseModel):
@@ -109,12 +119,26 @@ class SimulateIn(BaseModel):
     estado: Literal["pagado", "fallido"] = "pagado"
 
 
-def _out(o: Order) -> OrderOut:
+def _out(o: Order, cobros: list[ChargeState] | None = None) -> OrderOut:
     return OrderOut(
         id=o.id, folio=o.folio, email=o.email, nombre=o.nombre, empresa=o.empresa, servicio_slug=o.servicio_slug,
         concepto=o.concepto, total_centavos=o.total_centavos, anticipo_centavos=o.anticipo_centavos, moneda=o.moneda,
         estado=o.estado, enlace=orders.pay_link(o), creado_por=o.creado_por, creado_en=o.creado_en, pagado_en=o.pagado_en,
+        cobros=cobros or [],
     )
+
+
+async def _charges(db, rows: list[Order]) -> dict[uuid.UUID, list[ChargeState]]:
+    """The down payment and balance charges `orders.provision` created for each paid order, in that order."""
+    keys = {orders.charge_ref(o, k): (o.id, k) for o in rows if o.estado == "pagado" for k in ("anticipo", "saldo")}
+    out: dict[uuid.UUID, list[ChargeState]] = {}
+    if keys:
+        for c in await db.scalars(select(Charge).where(Charge.mc_charge_id.in_(keys)).order_by(Charge.mc_charge_id)):
+            order_id, clave = keys[c.mc_charge_id]
+            out.setdefault(order_id, []).append(ChargeState(
+                clave=clave, concepto=c.concepto, monto_centavos=c.monto_centavos, estado=c.estado, pagado_en=c.pagado_en,
+            ))
+    return out
 
 
 # ---------- team ----------
@@ -150,8 +174,9 @@ async def create_order(
 @admin.get("", response_model=list[OrderOut])
 async def list_orders(db: ClientesDB, user: AdminUser) -> list[OrderOut]:
     await scope_to_sync(db)
-    rows = await db.scalars(select(Order).order_by(Order.creado_en.desc()).limit(200))
-    out = [_out(o) for o in rows]
+    rows = list(await db.scalars(select(Order).order_by(Order.creado_en.desc()).limit(200)))
+    cobros = await _charges(db, rows)
+    out = [_out(o, cobros.get(o.id)) for o in rows]
     await db.commit()
     return out
 
