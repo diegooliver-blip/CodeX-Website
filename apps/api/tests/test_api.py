@@ -76,12 +76,12 @@ async def test_presign_validates_type(client, admin_headers):
     assert bad.status_code == 400
 
 
-async def test_chat_demo_mode_streams_sources(client, admin_headers):
+async def test_chat_without_ai_points_to_contact(client, admin_headers):
     await client.post("/admin/rag/reindex", headers=admin_headers)
     res = await client.post("/chat", json={"messages": [{"role": "user", "content": "¿Hacen tiendas en línea?"}]})
     body = res.text
     assert "event: sources" in body and "/servicios/ecommerce" in body
-    assert "modo demostración" in body
+    assert "agendar una consultoría" in body and "demostración" not in body
 
 
 def test_chunking_overlaps_long_text():

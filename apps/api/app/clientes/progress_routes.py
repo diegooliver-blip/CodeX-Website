@@ -105,7 +105,7 @@ async def services(db: ClientesDB, user: AdminUser) -> list[ServiceRow]:
     drafts = select(func.count(UpdateDraft.id)).where(UpdateDraft.service_id == Service.id, UpdateDraft.estado == "pendiente").scalar_subquery()
     rows = (await db.execute(
         select(Service, Client.nombre, last, notes, drafts).join(Client, Client.id == Service.client_id)
-        .where(Service.eliminado_en.is_(None), Client.activo.is_(True)).order_by(Service.actualizado_en.desc()).limit(300)
+        .where(Service.eliminado_en.is_(None), Client.activo.is_(True), Client.es_demo.is_(False)).order_by(Service.actualizado_en.desc()).limit(300)
     )).all()
     out = [
         ServiceRow(id=s.id, nombre=s.nombre, cliente=c, etapa=s.etapa, avance=s.avance, ultimo_avance=lu, notas_nuevas=n, borradores=b)
