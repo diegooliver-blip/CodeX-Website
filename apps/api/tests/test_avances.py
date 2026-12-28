@@ -93,6 +93,24 @@ async def test_publishing_updates_the_panel_and_emails_the_client(client, admin_
     assert twice.status_code == 409
 
 
+async def test_example_accounts_stay_out_of_the_progress_list(client, admin_headers, mock_gateway, fake_claude):
+    p = await _project(client, admin_headers)
+    await _note(client, admin_headers, p["service"], "Quedó listo el flujo de bienvenida.")
+    await client.post(f"/admin/avances/servicios/{p['service']}/redactar", headers=admin_headers)
+
+    async def listed() -> bool:
+        services = [s["id"] for s in (await client.get("/admin/avances/servicios", headers=admin_headers)).json()]
+        drafts = [d["service_id"] for d in (await client.get("/admin/avances/borradores", headers=admin_headers)).json()]
+        assert (p["service"] in services) == (p["service"] in drafts)  # the menu badge counts the drafts
+        return p["service"] in services
+
+    assert await listed()
+    async with ClientesSession() as db:
+        await db.execute(text("UPDATE clients SET es_demo = true WHERE id = (SELECT client_id FROM client_users WHERE email = :e)"), {"e": p["email"]})
+        await db.commit()
+    assert not await listed()
+
+
 async def test_discarded_drafts_never_reach_the_client(client, admin_headers, mock_gateway, fake_claude):
     p = await _project(client, admin_headers)
     await _note(client, admin_headers, p["service"], "Probamos una idea que no funcionó.")

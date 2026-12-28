@@ -105,7 +105,7 @@ async def services(db: ClientesDB, user: AdminUser) -> list[ServiceRow]:
     drafts = select(func.count(UpdateDraft.id)).where(UpdateDraft.service_id == Service.id, UpdateDraft.estado == "pendiente").scalar_subquery()
     rows = (await db.execute(
         select(Service, Client.nombre, last, notes, drafts).join(Client, Client.id == Service.client_id)
-        .where(Service.eliminado_en.is_(None), Client.activo.is_(True)).order_by(Service.actualizado_en.desc()).limit(300)
+        .where(Service.eliminado_en.is_(None), Client.activo.is_(True), Client.es_demo.is_(False)).order_by(Service.actualizado_en.desc()).limit(300)
     )).all()
     out = [
         ServiceRow(id=s.id, nombre=s.nombre, cliente=c, etapa=s.etapa, avance=s.avance, ultimo_avance=lu, notas_nuevas=n, borradores=b)
@@ -158,7 +158,10 @@ async def draft_now(service_id: uuid.UUID, db: ClientesDB, user: AdminUser) -> D
 @router.get("/borradores", response_model=list[DraftOut])
 async def drafts(db: ClientesDB, user: AdminUser, estado: Literal["pendiente", "publicado", "descartado"] = "pendiente") -> list[DraftOut]:
     await scope_to_sync(db)
-    rows = list(await db.scalars(select(UpdateDraft).where(UpdateDraft.estado == estado).order_by(UpdateDraft.creado_en.desc()).limit(100)))
+    rows = list(await db.scalars(
+        select(UpdateDraft).join(Client, Client.id == UpdateDraft.client_id)
+        .where(UpdateDraft.estado == estado, Client.es_demo.is_(False)).order_by(UpdateDraft.creado_en.desc()).limit(100)
+    ))
     out = [await _draft_out(db, d) for d in rows]
     await db.commit()
     return out
