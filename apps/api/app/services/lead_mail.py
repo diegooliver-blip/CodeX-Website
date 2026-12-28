@@ -1,14 +1,13 @@
-"""Emails every new web lead to the owner's inbox through Gmail SMTP (app password).
+"""Emails every new web lead to the owner's inbox through Resend.
 
-Runs only from the outbox worker (`lead_notificar`), so a Gmail hiccup is retried instead of losing the lead.
-Without `SMTP_PASSWORD` the event is closed as skipped: nothing is ever reported as sent when it wasn't.
+Runs only from the outbox worker (`lead_notificar`), so a mail outage is retried instead of losing the lead.
+Without `RESEND_API_KEY` and `MAIL_FROM` the event is closed as skipped: nothing is ever reported as sent when it wasn't.
 """
 
-import asyncio
-import smtplib
-import ssl
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr
+
+import httpx
 
 from app.config import get_settings
 from app.services.outbox import Skip
@@ -27,30 +26,42 @@ FIELDS = [
 ]
 
 
-def build_message(d: dict, *, sender: str, to: str, event_id: int) -> EmailMessage:
+def build_message(d: dict, *, sender: str, to: str) -> EmailMessage:
     origin = SOURCES.get(d.get("source", ""), d.get("source", "web"))
     msg = EmailMessage()
     msg["Subject"] = f"Nuevo contacto en la web: {d.get('name', '')} ({origin})"
     msg["From"] = formataddr(("CODEX web", sender))
     msg["To"] = to
     msg["Reply-To"] = d["email"]  # answering the notification writes straight to the lead
-    # Stable id per outbox event: if a retry delivers twice, Gmail threads it as the same message.
-    msg["Message-ID"] = make_msgid(idstring=f"lead-{d.get('source', 'web')}-{event_id}", domain="codexaiconsulting.com")
     lines = [f"{label}: {d[key]}" for key, label in FIELDS if d.get(key)]
     msg.set_content(f"Llegó un formulario desde {origin}.\n\n" + "\n".join(lines) + "\n\nResponde este correo para escribirle.")
     return msg
 
 
-def _send(msg: EmailMessage) -> None:
+def require_config() -> None:
     s = get_settings()
-    with smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, context=ssl.create_default_context(), timeout=15) as smtp:
-        smtp.login(s.smtp_user, s.smtp_password)
-        smtp.send_message(msg)
+    if not (s.resend_api_key and s.mail_from):
+        raise Skip("RESEND_API_KEY o MAIL_FROM sin configurar")
+
+
+async def send(msg: EmailMessage, *, key: str) -> None:
+    """`key` is stable per outbox event, so a retry within 24 h can't deliver the same email twice."""
+    html = msg.get_body(("html",))
+    payload = {
+        "from": msg["From"], "to": [msg["To"]], "reply_to": msg["Reply-To"], "subject": msg["Subject"],
+        "text": msg.get_body(("plain",)).get_content(),
+    }
+    if html is not None:
+        payload["html"] = html.get_content()
+    headers = {"Authorization": f"Bearer {get_settings().resend_api_key}", "Idempotency-Key": key}
+    async with httpx.AsyncClient(timeout=15) as http:
+        res = await http.post("https://api.resend.com/emails", json=payload, headers=headers)
+    if res.is_error:
+        raise RuntimeError(f"Resend {res.status_code}: {res.text[:300]}")
 
 
 async def deliver(event) -> None:
+    require_config()
     s = get_settings()
-    if not (s.smtp_user and s.smtp_password and s.lead_notify_to):
-        raise Skip("SMTP_PASSWORD no configurada")
-    msg = build_message(event.datos, sender=s.smtp_user, to=s.lead_notify_to, event_id=event.id)
-    await asyncio.to_thread(_send, msg)
+    # Leads and portal interest live in different databases, so their ids can repeat: the type keeps keys apart.
+    await send(build_message(event.datos, sender=s.mail_from, to=s.lead_notify_to), key=f"{event.tipo}-{event.id}")
