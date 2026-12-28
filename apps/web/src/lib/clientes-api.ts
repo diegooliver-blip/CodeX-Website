@@ -28,6 +28,28 @@ export type ServiceCard = {
   actualizado_en: string;
   ultimo_avance: ServiceUpdate | null;
   estado: Uptime;
+  pagos: ServicePayments | null;
+  actividad: Activity[];
+};
+
+export type ServicePayments = {
+  total_centavos: number;
+  pagado_centavos: number;
+  pendiente_centavos: number;
+  moneda: string;
+  cargo_pendiente: string | null;
+};
+
+export type Activity = { tipo: "avance" | "pago"; titulo: string; detalle: string; fecha: string; monto_centavos: number | null };
+
+export type Meeting = {
+  id: string;
+  service_id: string | null;
+  motivo: string;
+  modalidad: "videollamada" | "llamada" | "presencial";
+  horarios: string[];
+  estado: "solicitada" | "confirmada" | "cancelada";
+  creado_en: string;
 };
 
 export type ServiceDetail = ServiceCard & {
@@ -122,5 +144,6 @@ export type ServiceSettings = {
 export const getOverview = () => read<Overview>("resumen");
 export const getPayments = () => read<Payments>("pagos");
 export const getMembership = () => read<Membership>("membresia");
+export const getMeetings = () => read<Meeting[]>("reuniones");
 export const getMetrics = (id: string, dias = 30) => read<MetricSeries[]>(`servicios/${encodeURIComponent(id)}/metricas?dias=${dias}`);
 export const getServiceSettings = (id: string) => read<ServiceSettings>(`servicios/${encodeURIComponent(id)}/ajustes`);

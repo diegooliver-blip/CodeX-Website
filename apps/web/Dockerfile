@@ -15,6 +15,9 @@ COPY content ./content
 COPY apps/web ./apps/web
 ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# Inlined at build time: without it the captcha never loads and every form that needs one stays disabled.
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY
 RUN npm run build -w web
 
 FROM node:24-alpine AS run

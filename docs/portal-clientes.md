@@ -76,3 +76,41 @@ D-008 dice web en Vercel y backend en Railway. El portal no depende de dónde co
 misma base. Mover el backend a un VPS de Hostinger se registraría como D-010 (reemplaza la parte Railway de
 D-008) y necesita: Docker + Caddy (`infra/docker-compose.prod.yml` ya existe), backups probados, TLS,
 monitoreo y quien lo opere. No se compra nada hasta elegir el plan.
+
+## v5.1: del pago al panel (2026-11-02)
+
+Un cliente nuevo paga y queda dado de alta solo. Relacionar pago, correo, servicio y monto lo hace el código
+(el pedido viaja en `external_reference = pedido:{pago}`), no una IA.
+
+1. **Pedido** (`/portal/pedidos`, API `/admin/pedidos`): correo, nombre, servicio, total y anticipo. Genera
+   `https://codexaiconsulting.com/pagar/{token}`.
+2. **Pago** (`/pagar/{token}`, API `/v1/clientes/pedidos/{token}`): Turnstile y preferencia de Mercado Pago por
+   el anticipo. El webhook relee el pago en MP y valida el monto.
+3. **Alta automática** (`app/clientes/orders.py: provision`, una sola transacción e idempotente):
+   - Cliente y usuario (o los existentes, por correo).
+   - Servicio en etapa diagnóstico.
+   - Cargo "Anticipo" pagado y cargo "Saldo" pendiente.
+   - Primer avance.
+   - Enlace de invitación de un solo uso.
+   - Comprobante de marca al cliente y aviso al equipo.
+
+   Si el correo tarda, el pedido pagado tiene "Link de acceso" en el portal del equipo.
+4. **Panel**: por servicio muestra pagado y pendiente con el botón para pagar el saldo, y una línea del tiempo
+   con avances y pagos. Desde ahí se solicita una reunión (`/v1/clientes/reuniones`), con correo al cliente y
+   al equipo.
+5. **Avances con IA** (`/portal/avances`, `app/clientes/progress_agent.py`):
+   - El equipo anota en la bitácora.
+   - Cada 6 h el worker toma los servicios con notas nuevas y sin avance publicado en 2 días.
+   - Claude (`claude-opus-5`, JSON con esquema, fallback del servidor) redacta un borrador usando solo las notas.
+   - El equipo lo edita y lo publica; solo entonces llega al panel y al correo del cliente.
+   - Sin notas nuevas no hay borrador.
+
+Correos: HTML propio con el logo (`app/clientes/mail_templates.py`) por Gmail SMTP. Sin `SMTP_PASSWORD` se
+cierran como `omitido`.
+
+Llaves en Railway (`api`):
+- `SMTP_PASSWORD`: contraseña de aplicación de Google.
+- `ANTHROPIC_API_KEY`: para el agente.
+- `MERCADOPAGO_ACCESS_TOKEN`: ya está puesta.
+
+Las altas de un pedido usan ids `web-…` (ver D-010).

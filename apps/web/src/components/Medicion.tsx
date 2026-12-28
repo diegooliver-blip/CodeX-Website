@@ -5,6 +5,8 @@ import { useEffect } from "react";
 type Origin = { fuente?: string | null; medio?: string | null; campana?: string | null; pieza?: string | null };
 // Customer and student areas are private: nothing there is measured.
 const PRIVATE = /^\/(clientes|academia|pagar)(\/|$)/;
+// Central only counts the public site: local runs, CI and previews would be rejected.
+const PUBLIC_HOST = /^(www\.)?codexaiconsulting\.com$/;
 
 function fromReferrer(): Origin {
   if (!document.referrer) return {};
@@ -31,7 +33,7 @@ function origin(): Origin {
 
 function send(tipo: string) {
   try {
-    if (PRIVATE.test(location.pathname)) return;
+    if (!PUBLIC_HOST.test(location.hostname) || PRIVATE.test(location.pathname)) return;
     let visitante = localStorage.getItem("codex_visitante");
     if (!visitante) {
       visitante = crypto.randomUUID();

@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Identity, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import CITEXT, UUID
+from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.clientes.db import ClientesBase
@@ -247,3 +247,91 @@ class InterestRequest(ClientesBase):
     tipo: Mapped[str] = mapped_column(String(20))  # servicio | combo | skill
     slug: Mapped[str] = mapped_column(String(80))
     creado_en: Mapped[datetime] = _now()
+
+
+# ---------- orders: a quote with a payment link; paying it provisions the client (team-only, sync context) ----------
+class Order(ClientesBase):
+    __tablename__ = "orders"
+    id: Mapped[uuid.UUID] = _id()
+    folio: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    token_publico: Mapped[str] = mapped_column(String(64), unique=True)
+    clave_idempotencia: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    email: Mapped[str] = mapped_column(CITEXT)
+    nombre: Mapped[str] = mapped_column(String(200))
+    empresa: Mapped[str] = mapped_column(String(200), default="")
+    servicio_slug: Mapped[str] = mapped_column(String(80), default="")
+    concepto: Mapped[str] = mapped_column(String(200))
+    descripcion: Mapped[str] = mapped_column(Text, default="")
+    total_centavos: Mapped[int] = mapped_column(BigInteger)
+    anticipo_centavos: Mapped[int] = mapped_column(BigInteger)
+    moneda: Mapped[str] = mapped_column(String(3), default="MXN")
+    estado: Mapped[str] = mapped_column(String(20), default="abierto")  # abierto | pagado | cancelado
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="SET NULL"), nullable=True)
+    service_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("services.id", ondelete="SET NULL"), nullable=True)
+    creado_por: Mapped[str] = mapped_column(String(200), default="")
+    creado_en: Mapped[datetime] = _now()
+    pagado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OrderPayment(ClientesBase):
+    """One checkout attempt of an order's down payment. `referencia` is unique, so a replayed notice changes nothing."""
+
+    __tablename__ = "order_payments"
+    id: Mapped[uuid.UUID] = _id()
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    proveedor: Mapped[str] = mapped_column(String(20))
+    referencia: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    monto_centavos: Mapped[int] = mapped_column(BigInteger)
+    moneda: Mapped[str] = mapped_column(String(3), default="MXN")
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | fallido | reembolsado
+    creado_en: Mapped[datetime] = _now()
+    actualizado_en: Mapped[datetime] = _now()
+
+
+class MeetingRequest(ClientesBase):
+    """The client asks for a meeting with the team from the panel; the team confirms by email (RLS by client)."""
+
+    __tablename__ = "meeting_requests"
+    id: Mapped[uuid.UUID] = _id()
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("client_users.id", ondelete="CASCADE"))
+    service_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("services.id", ondelete="SET NULL"), nullable=True)
+    motivo: Mapped[str] = mapped_column(Text)
+    modalidad: Mapped[str] = mapped_column(String(20))  # videollamada | llamada | presencial
+    horarios: Mapped[list] = mapped_column(JSONB)  # 1-3 preferred datetimes (iso)
+    estado: Mapped[str] = mapped_column(String(20), default="solicitada")  # solicitada | confirmada | cancelada
+    creado_en: Mapped[datetime] = _now()
+
+
+# ---------- team progress log and AI-drafted updates (team-only, sync context) ----------
+class ProgressNote(ClientesBase):
+    """What the team did on a service, in its own words. The progress agent drafts client updates from these."""
+
+    __tablename__ = "progress_notes"
+    id: Mapped[uuid.UUID] = _id()
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    service_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
+    autor: Mapped[str] = mapped_column(String(200))
+    texto: Mapped[str] = mapped_column(Text)
+    creado_en: Mapped[datetime] = _now()
+    usado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # consumed by a draft
+
+
+class UpdateDraft(ClientesBase):
+    """A client-facing progress update waiting for the team's approval. Nothing reaches the client until published."""
+
+    __tablename__ = "update_drafts"
+    id: Mapped[uuid.UUID] = _id()
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    service_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    cuerpo: Mapped[str] = mapped_column(Text)
+    avance: Mapped[int] = mapped_column(Integer)
+    etapa: Mapped[str] = mapped_column(String(20))
+    notas: Mapped[list] = mapped_column(JSONB, default=list)  # ids of the notes it was written from
+    origen: Mapped[str] = mapped_column(String(20), default="agente")  # agente | equipo
+    modelo: Mapped[str] = mapped_column(String(80), default="")
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | publicado | descartado
+    creado_en: Mapped[datetime] = _now()
+    revisado_por: Mapped[str] = mapped_column(String(200), default="")
+    revisado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

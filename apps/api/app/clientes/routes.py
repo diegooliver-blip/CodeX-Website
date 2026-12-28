@@ -13,7 +13,16 @@ from sqlalchemy import func, select
 
 from app.clientes import service
 from app.clientes.db import ClientesDB, scope_to_client
-from app.clientes.models import Client, ClientSession, ClientUser, Deliverable, Service, ServiceUpdate, UptimeCheck
+from app.clientes.models import (
+    Charge,
+    Client,
+    ClientSession,
+    ClientUser,
+    Deliverable,
+    Service,
+    ServiceUpdate,
+    UptimeCheck,
+)
 from app.clientes.turnstile import require_human
 from app.errors import ApiError
 from app.limiter import client_ip, limiter
@@ -193,6 +202,24 @@ class UptimeOut(BaseModel):
     latencia_ms: int | None
 
 
+class ServicePayments(BaseModel):
+    """What the client owes for this service, from its charges (voided ones don't count)."""
+
+    total_centavos: int
+    pagado_centavos: int
+    pendiente_centavos: int
+    moneda: str
+    cargo_pendiente: uuid.UUID | None  # the next charge to pay, for the panel's button
+
+
+class ActivityItem(BaseModel):
+    tipo: str  # avance | pago
+    titulo: str
+    detalle: str = ""
+    fecha: datetime
+    monto_centavos: int | None = None
+
+
 class ServiceCard(BaseModel):
     id: uuid.UUID
     nombre: str
@@ -203,6 +230,8 @@ class ServiceCard(BaseModel):
     actualizado_en: datetime
     ultimo_avance: UpdateOut | None
     estado: UptimeOut
+    pagos: ServicePayments | None
+    actividad: list[ActivityItem]
 
 
 class ServiceDetail(ServiceCard):
@@ -246,11 +275,43 @@ async def _last_update(db, svc: Service) -> UpdateOut | None:
     return UpdateOut.model_validate(u, from_attributes=True) if u else None
 
 
+async def _payments(db, svc: Service) -> tuple[ServicePayments | None, list[ActivityItem]]:
+    charges = list(await db.scalars(
+        select(Charge).where(Charge.service_id == svc.id, Charge.estado != "anulado").order_by(Charge.emitido_en, Charge.id)
+    ))
+    if not charges:
+        return None, []
+    paid = [c for c in charges if c.estado == "pagado"]
+    pending = [c for c in charges if c.estado == "pendiente"]
+    summary = ServicePayments(
+        total_centavos=sum(c.monto_centavos for c in charges),
+        pagado_centavos=sum(c.monto_centavos for c in paid),
+        pendiente_centavos=sum(c.monto_centavos for c in pending),
+        moneda=charges[0].moneda,
+        cargo_pendiente=pending[0].id if pending else None,
+    )
+    events = [
+        ActivityItem(tipo="pago", titulo=c.concepto, fecha=c.pagado_en, monto_centavos=c.monto_centavos)
+        for c in paid if c.pagado_en
+    ]
+    return summary, events
+
+
+ACTIVITY_LIMIT = 8
+
+
 async def _card(db, svc: Service) -> dict:
+    pagos, pay_events = await _payments(db, svc)
+    updates = await db.scalars(
+        select(ServiceUpdate).where(ServiceUpdate.service_id == svc.id).order_by(ServiceUpdate.publicado_en.desc()).limit(ACTIVITY_LIMIT)
+    )
+    activity = [ActivityItem(tipo="avance", titulo=u.titulo, detalle=u.cuerpo, fecha=u.publicado_en) for u in updates]
+    activity = sorted(activity + pay_events, key=lambda a: a.fecha, reverse=True)[:ACTIVITY_LIMIT]
     return {
         "id": svc.id, "nombre": svc.nombre, "servicio_slug": svc.servicio_slug, "etapa": svc.etapa,
         "avance": svc.avance, "fecha_estimada": svc.fecha_estimada, "actualizado_en": svc.actualizado_en,
         "ultimo_avance": await _last_update(db, svc), "estado": await _uptime(db, svc),
+        "pagos": pagos, "actividad": activity,
     }
 
 

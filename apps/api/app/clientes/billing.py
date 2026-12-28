@@ -12,13 +12,15 @@ from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clientes.models import Charge, ClientPayment, ClientUser, Membership
+from app.clientes import emails
+from app.clientes.models import Charge, Client, ClientPayment, ClientUser, Membership
 from app.config import get_settings
 from app.errors import ApiError
 from app.observability import log
+from app.services import outbox
 from app.services.payments import EventoIgnorado, _mp_request
 
 SUPPORTED = ("mock", "mercadopago")
@@ -111,6 +113,31 @@ async def checkout_charge(db: AsyncSession, charge: Charge, retorno: str) -> dic
     return {"pago_id": str(pago.id), "url": pref["init_point"], "simulado": False}
 
 
+def alert_team(db: AsyncSession, motivo: str, entidad_id: uuid.UUID, *, nombre: str, email: str, concepto: str, monto: int, moneda: str, referencia: str | None) -> None:
+    """Money the team must look at (paid twice, paid after cancelling, returned): it never stays only in a log."""
+    log.warning("pago_por_revisar", motivo=motivo, entidad=str(entidad_id))
+    outbox.enqueue(db, emails.PAGO_POR_REVISAR, "pago", str(entidad_id), {
+        "email": get_settings().lead_notify_to, "reply_to": email,
+        "variables": {"motivo": motivo, "nombre": nombre, "email": email, "concepto": concepto, "monto": monto,
+                      "moneda": moneda, "referencia": (referencia or "").removeprefix("mp_pay_")},
+    })
+
+
+async def _alert_charge(db: AsyncSession, motivo: str, charge: Charge, pago: ClientPayment) -> None:
+    client = await db.get(Client, charge.client_id)
+    email = await db.scalar(select(ClientUser.email).where(ClientUser.client_id == charge.client_id).order_by(ClientUser.creado_en).limit(1))
+    alert_team(db, motivo, charge.id, nombre=client.nombre if client else "", email=email or "", concepto=charge.concepto,
+               monto=pago.monto_centavos, moneda=pago.moneda, referencia=pago.referencia)
+
+
+async def reopen_charge(db: AsyncSession, charge_id: uuid.UUID, refunded_id: uuid.UUID) -> None:
+    """After a refund the charge is owed again, unless another payment still covers it."""
+    otro = select(ClientPayment.id).where(
+        ClientPayment.charge_id == charge_id, ClientPayment.id != refunded_id, ClientPayment.estado == "pagado"
+    ).exists()
+    await db.execute(update(Charge).where(Charge.id == charge_id, Charge.estado == "pagado", ~otro).values(estado="pendiente", pagado_en=None))
+
+
 async def apply_payment(db: AsyncSession, pago_id: uuid.UUID, estado: str, referencia: str, monto: int, moneda: str) -> ClientPayment:
     """Apply a verified gateway result in the caller's transaction (sync context). Replays change nothing."""
     pago = await db.scalar(select(ClientPayment).where(ClientPayment.id == pago_id).with_for_update())
@@ -125,14 +152,17 @@ async def apply_payment(db: AsyncSession, pago_id: uuid.UUID, estado: str, refer
             charge = await db.scalar(select(Charge).where(Charge.id == pago.charge_id).with_for_update())
             if charge and charge.estado == "pendiente":
                 charge.estado, charge.pagado_en = "pagado", now
+            elif charge:
+                await _alert_charge(db, "duplicado", charge, pago)
     elif estado == "fallido" and pago.estado == "pendiente":
         pago.estado = "fallido"
     elif estado == "reembolsado" and pago.estado == "pagado":
         pago.estado = "reembolsado"
         if pago.charge_id:
-            charge = await db.get(Charge, pago.charge_id)
-            if charge:
-                charge.estado, charge.pagado_en = "pendiente", None
+            await db.flush()
+            await reopen_charge(db, pago.charge_id, pago.id)
+            if charge := await db.get(Charge, pago.charge_id):
+                await _alert_charge(db, "reembolso", charge, pago)
     pago.actualizado_en = now
     return pago
 
@@ -232,6 +262,15 @@ async def handle_mercadopago(db: AsyncSession, aviso: dict) -> str:
     ref = str(pago.get("external_reference") or "")
     monto = round(float(pago.get("transaction_amount") or 0) * 100)
     moneda = pago.get("currency_id") or ""
+    if ref.startswith("pedido:"):
+        from app.clientes import orders  # orders builds on this module
+
+        try:
+            pago_id = uuid.UUID(ref.removeprefix("pedido:"))
+        except ValueError as exc:
+            raise EventoIgnorado("referencia inválida") from exc
+        out = await orders.apply_payment(db, pago_id, estado, f"mp_pay_{data_id}", monto, moneda)
+        return out.estado
     if ref.startswith("clientes:"):
         try:
             pago_id = uuid.UUID(ref.removeprefix("clientes:"))

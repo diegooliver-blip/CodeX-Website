@@ -85,7 +85,7 @@ def fresh_rate_limits():
 @pytest.fixture(autouse=True)
 def fake_turnstile(monkeypatch):
     """Captcha always passes in tests except for the token "malo" (the real verifier calls Cloudflare)."""
-    from app.clientes import routes
+    from app.clientes import order_routes, routes
     from app.errors import ApiError
 
     async def verify(token, ip=""):
@@ -93,3 +93,4 @@ def fake_turnstile(monkeypatch):
             raise ApiError(400, "CAPTCHA_INVALIDO", "La verificación de seguridad expiró o no es válida.")
 
     monkeypatch.setattr(routes, "require_human", verify)
+    monkeypatch.setattr(order_routes, "require_human", verify)

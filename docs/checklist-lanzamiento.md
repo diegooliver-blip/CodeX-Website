@@ -45,8 +45,11 @@ Cada fase cierra con evidencia (salida de las pruebas, capturas) y la aprobació
 - [ ] Copia fuera de Railway: definir `BACKUP_S3_ENDPOINT` y sus llaves (Cloudflare R2) para que los respaldos no vivan con el mismo proveedor.
 - [ ] Vercel en plan Pro (uso comercial) y alertas de facturación.
 - [ ] Monitores de UptimeRobot (`/health` de la API y la home).
-- [ ] Mercado Pago: `MERCADOPAGO_ACCESS_TOKEN` en Railway (y opcional `MERCADOPAGO_WEBHOOK_SECRET`); webhook en `https://api.codexaiconsulting.com/pagos/webhook/mercadopago`.
-- [ ] Loops: plantillas transaccionales `LOOPS_TX_ALUMNO_RESTABLECER` y `LOOPS_TX_ALUMNO_VERIFICAR` (variables `nombre`, `enlace`), además de las del portal de clientes.
+- [x] Mercado Pago: `MERCADOPAGO_ACCESS_TOKEN` en Railway (2026-11-02, cuenta DIEGOOLIVERMARTINEZ). Opcional: `MERCADOPAGO_WEBHOOK_SECRET`.
+- [ ] Loops: plantillas transaccionales `LOOPS_TX_ALUMNO_RESTABLECER` y `LOOPS_TX_ALUMNO_VERIFICAR` (variables `nombre`, `enlace`). Los correos del portal de clientes ya no usan Loops: van por Gmail SMTP.
+- [ ] **Pendiente del owner:** `SMTP_PASSWORD` en Railway (`api`), una contraseña de aplicación de Google para codexai.consulting@gmail.com (requiere verificación en dos pasos). Sin ella no sale ningún correo: comprobante de pago, acceso al panel, reuniones, avances ni leads. Mientras tanto, el pedido pagado tiene el botón "Link de acceso" en `/portal/pedidos`.
+- [ ] **Pendiente del owner:** `ANTHROPIC_API_KEY` en Railway (`api`). Sin ella el agente de avances (`/portal/avances`) no redacta borradores y responde "El agente no pudo redactar".
+- [ ] Publicar el portal v5.1, en este orden: (1) `SMTP_PASSWORD` en Railway; (2) desplegar la API (aplica las migraciones c0003 a c0005); (3) mezclar a `main`, que publica la web. La web nueva necesita la API nueva: al revés, el panel de clientes falla. Luego hacer un pedido real de $10 MXN, confirmar que el panel lo marca como pagado y reembolsarlo para ver que deja de contar.
 
 ## Fases futuras (aprobadas por el owner el 2026-10-21)
 - [x] Pagos reales: Mercado Pago (Checkout Pro), falta solo el token en Railway.
