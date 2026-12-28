@@ -83,7 +83,8 @@ Un cliente nuevo paga y queda dado de alta solo. Relacionar pago, correo, servic
 (el pedido viaja en `external_reference = pedido:{pago}`), no una IA.
 
 1. **Pedido** (`/portal/pedidos`, API `/admin/pedidos`): correo, nombre, servicio, total y anticipo. Genera
-   `https://codexaiconsulting.com/pagar/{token}`.
+   `https://codexaiconsulting.com/pagar/{token}`. El listado incluye `cobros` (anticipo y saldo con su estado de hoy):
+   de ahí lee Central los ingresos. Tras un reembolso el pedido sigue `pagado`, pero su cobro vuelve a `pendiente`.
 2. **Pago** (`/pagar/{token}`, API `/v1/clientes/pedidos/{token}`): Turnstile y preferencia de Mercado Pago por
    el anticipo. El webhook relee el pago en MP y valida el monto.
 3. **Alta automática** (`app/clientes/orders.py: provision`, una sola transacción e idempotente):

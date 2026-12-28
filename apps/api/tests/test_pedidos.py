@@ -243,6 +243,49 @@ async def test_refunded_down_payment_is_no_longer_shown_as_paid(client, admin_he
     assert [a["motivo"] for a in await _alerts(o["id"])] == ["reembolso"]
 
 
+async def _cobros(client, admin_headers, order_id: str) -> dict:
+    rows = (await client.get("/admin/pedidos", headers=admin_headers)).json()
+    return {c["clave"]: c for c in next(r for r in rows if r["id"] == order_id)["cobros"]}
+
+
+async def test_order_list_reports_what_is_collected_today(client, admin_headers, monkeypatch, mock_gateway):
+    email = _email()
+    o = await _order(client, admin_headers, email=email)
+    assert await _cobros(client, admin_headers, o["id"]) == {}  # nothing to collect until it is paid
+    pago = (await client.post(f"/v1/clientes/pedidos/{_token(o)}/checkout", json={"captcha": "ok"})).json()["pago_id"]
+    n = uuid.uuid4().hex
+    pagos = {n: (f"pedido:{pago}", "approved", 20000.0)}
+    _gateway(monkeypatch, pagos)
+    await _notice(client, n)
+    c = await _cobros(client, admin_headers, o["id"])
+    assert (c["anticipo"]["estado"], c["saldo"]["estado"]) == ("pagado", "pendiente")
+    assert c["anticipo"]["pagado_en"] and c["saldo"]["pagado_en"] is None
+    assert c["anticipo"]["monto_centavos"] == c["saldo"]["monto_centavos"] == 2_000_000
+
+    # The client pays the balance from the panel.
+    token = parse_qs(urlparse((await _receipt(email))["variables"]["enlace"]).query)["token"][0]
+    h = session_headers((await activate(client, token))["sesion"])
+    monkeypatch.setattr(get_settings(), "payment_provider", "mock")
+    saldo = (await client.get("/v1/clientes/resumen", headers=h)).json()["servicios"][0]["pagos"]["cargo_pendiente"]
+    co = (await client.post(f"/v1/clientes/pagos/{saldo}/checkout", headers=h)).json()
+    await client.post(f"/v1/clientes/pagos/simular/{parse_qs(urlparse(co['url']).query)['pago'][0]}", headers=h, json={"estado": "pagado"})
+    c = await _cobros(client, admin_headers, o["id"])
+    assert c["saldo"]["estado"] == "pagado" and c["saldo"]["pagado_en"]
+
+    # Refunding the down payment: the order stays "pagado", its charge does not.
+    _gateway(monkeypatch, pagos | {n: (f"pedido:{pago}", "refunded", 20000.0)})
+    await _notice(client, n)
+    c = await _cobros(client, admin_headers, o["id"])
+    assert (c["anticipo"]["estado"], c["anticipo"]["pagado_en"]) == ("pendiente", None)
+    assert c["saldo"]["estado"] == "pagado"
+
+
+async def test_order_paid_in_full_has_a_single_charge(client, admin_headers, mock_gateway):
+    o = await _order(client, admin_headers, email=_email(), total=1000, anticipo=1000)
+    await _pay(client, o)
+    assert list(await _cobros(client, admin_headers, o["id"])) == ["anticipo"]
+
+
 async def test_second_payment_of_an_order_alerts_the_team_once(client, admin_headers, monkeypatch, mock_gateway):
     o = await _order(client, admin_headers, email=_email())
     a, b = [(await client.post(f"/v1/clientes/pedidos/{_token(o)}/checkout", json={"captcha": "ok"})).json()["pago_id"] for _ in range(2)]
