@@ -92,6 +92,18 @@ function NewOrder({ services, onCreated }: { services: { slug: string; title: st
   const [anticipo, setAnticipo] = useState("");
   // One key per order being typed: a double submit or a retry after a network error creates it only once.
   const idem = useRef<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+
+  // Central opens this screen with the prospect in the fragment, which never reaches server logs.
+  useEffect(() => {
+    const data = new URLSearchParams(window.location.hash.slice(1));
+    for (const name of ["email", "nombre", "empresa"]) {
+      const input = form.current?.elements.namedItem(name);
+      const value = data.get(name);
+      if (value && input instanceof HTMLInputElement) input.value = value;
+    }
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -133,8 +145,8 @@ function NewOrder({ services, onCreated }: { services: { slug: string; title: st
   }
 
   return (
-    <form onSubmit={submit} className="mt-8 grid gap-5 rounded-2xl border border-line p-6 md:grid-cols-2">
-      <h2 className="display text-2xl md:col-span-2">Nuevo pedido</h2>
+    <form ref={form} onSubmit={submit} className="mt-8 grid gap-5 rounded-2xl border border-line p-6 md:grid-cols-2">
+      <h2 className="display text-2xl md:col-span-2">Nuevo link de pago</h2>
       <Field label="Correo del cliente" name="email" type="email" required autoComplete="off" />
       <Field label="Nombre" name="nombre" required minLength={2} />
       <Field label="Empresa" name="empresa" />
@@ -179,7 +191,7 @@ export function OrdersAdmin({ services }: { services: { slug: string; title: str
   }, []);
 
   async function cancel(o: Order) {
-    if (!window.confirm(`¿Cancelar el pedido CDX-${String(o.folio).padStart(5, "0")}? El link dejará de funcionar.`)) return;
+    if (!window.confirm(`¿Cancelar el link de pago CDX-${String(o.folio).padStart(5, "0")}? El link dejará de funcionar.`)) return;
     try {
       const updated = await portal<Order>(`pedidos/${o.id}/cancelar`, { method: "POST" });
       setOrders((all) => all?.map((x) => (x.id === o.id ? updated : x)) ?? null);
@@ -190,10 +202,10 @@ export function OrdersAdmin({ services }: { services: { slug: string; title: str
 
   return (
     <>
-      <h1 className="display text-5xl">Pedidos</h1>
+      <h1 className="display text-5xl">Links de pago</h1>
       <p className="mt-3 max-w-2xl text-slate">
-        Crea el link de pago de una cotización y mándaselo al cliente. Cuando paga, el portal le crea su cuenta, le asigna el servicio y le
-        envía el comprobante con su acceso.
+        Crea el link de pago de una cotización y mándaselo al cliente. Cuando paga, se le crea su cuenta y recibe el comprobante con su
+        acceso. A ti te aparece en Clientes e Ingresos, sin capturarlo otra vez.
       </p>
 
       <NewOrder
@@ -218,7 +230,7 @@ export function OrdersAdmin({ services }: { services: { slug: string; title: str
       {!orders ? (
         <div className="mt-10 h-60 animate-pulse rounded-2xl bg-mist/60" />
       ) : orders.length === 0 ? (
-        <p className="mt-10 text-slate">Todavía no hay pedidos.</p>
+        <p className="mt-10 text-slate">Todavía no hay links de pago.</p>
       ) : (
         <div className="mt-10 overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[820px] text-left text-[0.92rem]">

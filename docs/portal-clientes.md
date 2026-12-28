@@ -114,3 +114,9 @@ Llaves en Railway (`api`):
 - `MERCADOPAGO_ACCESS_TOKEN`: ya está puesta.
 
 Las altas de un pedido usan ids `web-…` (ver D-010).
+
+## Menú y diseño del equipo
+
+El portal del equipo comparte menú y diseño con CodeX Central (`components/portal/menu.ts`, `app/portal/portal.css`).
+El menú se repite en el repo de Central (`src/ui/menu.ts`): se cambian juntos. Los leads se atienden solo en Central, como Prospectos,
+y los pedidos pagados aparecen solos en sus secciones Clientes e Ingresos.
