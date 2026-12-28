@@ -37,6 +37,35 @@ test("a prospect from Central arrives filled in", async ({ page, baseURL }) => {
   await expect(page).toHaveURL(/\/portal\/pedidos$/);
 });
 
+test("editing a failed payment link sends a new order, retrying it does not", async ({ page, baseURL }) => {
+  await as(page, "admin", baseURL!);
+  const keys: string[] = [];
+  await page.route("**/api/portal/pedidos", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    keys.push(r.request().headers()["idempotency-key"]);
+    return r.fulfill({ status: 503, json: { detail: "Sin servicio" } });
+  });
+  await page.goto("/portal/pedidos#email=ana%40example.com&nombre=Ana");
+  await expect(page.getByLabel("Correo del cliente")).toHaveValue("ana@example.com");
+  const send = page.getByRole("button", { name: "Crear link de pago" });
+  await page.getByLabel("Total del proyecto (MXN)").fill("40000");
+  for (const n of [1, 2]) { await send.click(); await expect.poll(() => keys.length).toBe(n); await expect(send).toBeEnabled(); }
+  await page.getByLabel("Total del proyecto (MXN)").fill("45000");
+  await send.click();
+  await expect.poll(() => keys.length).toBe(3);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
+test("a failed logout says so", async ({ page, baseURL }) => {
+  await as(page, "admin", baseURL!);
+  await page.route("**/api/auth/logout", (r) => r.abort());
+  await page.goto("/portal/pedidos");
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page.getByText("No se pudo cerrar la sesión")).toBeVisible();
+  await expect(page).toHaveURL(/\/portal\/pedidos$/);
+});
+
 test("each role lands where it works", async ({ page, baseURL }) => {
   await as(page, "admin", baseURL!);
   await page.goto("/portal");

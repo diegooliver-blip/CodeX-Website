@@ -7,11 +7,14 @@ import { portal } from "@/lib/portal-client";
 import { Icon } from "./icons";
 import { EDITOR_KEYS, FOOTER, GROUPS, HOME, type Item } from "./menu";
 
+/** False when the session could not be closed: pretending otherwise would leave it open on a shared computer. */
 async function logout() {
-  await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  const r = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+  if (!r || r.status >= 500) return false;
   // Full reload on purpose: drops every cached portal view along with the session.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign("/portal/login");
+  return true;
 }
 
 /** The orange numbers. They are a hint: if Central is down the menu still works. */
@@ -33,6 +36,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [open, setOpen] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const admin = role === "admin";
 
   useEffect(() => {
@@ -89,7 +93,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
             <div key={group}>{group && <h2>{group}</h2>}<ul>{items.map(item)}</ul></div>
           ))}
         </nav>
-        <div className="pie"><ul>{allowed(FOOTER).map(item)}</ul><button type="button" onClick={logout}>Cerrar sesión</button></div>
+        <div className="pie"><ul>{allowed(FOOTER).map(item)}</ul><button type="button" onClick={async () => setLogoutFailed(!(await logout()))}>Cerrar sesión</button>{logoutFailed && <p role="alert" className="px-3 text-sm">No se pudo cerrar la sesión. Intenta de nuevo.</p>}</div>
       </aside>
       {open && <button type="button" className="velo" aria-label="Cerrar menú" onClick={() => setOpen(false)} />}
       <div style={{ minWidth: 0 }}>
