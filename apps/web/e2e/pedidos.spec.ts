@@ -19,12 +19,11 @@ test("an order is quoted, paid and becomes a client panel", async ({ page, brows
   const shot = (name: string, p = page) => p.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
 
   // Team: quote.
-  await page.goto("/portal/login");
+  await page.goto("/portal/login?next=/portal/pedidos");
   await page.getByLabel("Correo").fill(EMAIL);
   await page.getByLabel("Contraseña").fill(PASSWORD);
   await page.getByRole("button", { name: "Ingresar" }).click();
-  await page.waitForURL(/\/portal$/);
-  await page.goto("/portal/pedidos");
+  await page.waitForURL(/\/portal\/pedidos$/);
   await page.getByLabel("Correo del cliente").fill(email);
   await page.getByLabel("Nombre", { exact: true }).fill("Mariana Prueba");
   await page.getByLabel(/^Concepto/).fill(concepto);

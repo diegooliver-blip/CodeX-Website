@@ -234,7 +234,7 @@ export function ProgressAdmin({ stages }: { stages: Stage[] }) {
     <>
       <h1 className="display text-5xl">Avances</h1>
       <p className="mt-3 max-w-2xl text-slate">
-        Anota lo que hizo el equipo en cada proyecto. Cada dos días el agente de IA redacta el avance para el cliente con esas notas, y no
+        Lo que ve cada cliente en su panel. Anota lo que hizo el equipo en cada proyecto. Cada dos días el agente de IA redacta el avance para el cliente con esas notas, y no
         se publica nada hasta que tú lo apruebes.
       </p>
       {error && <p className="mt-4 text-danger" role="alert">{error}</p>}
