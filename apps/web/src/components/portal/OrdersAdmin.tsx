@@ -91,6 +91,7 @@ function NewOrder({ services, onCreated }: { services: { slug: string; title: st
   const [total, setTotal] = useState("");
   const [anticipo, setAnticipo] = useState("");
   // One key per order being typed: a double submit or a retry after a network error creates it only once.
+  // Editing any field starts a new order: with the old key the API would return the previous amounts.
   const idem = useRef<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
 
@@ -145,7 +146,7 @@ function NewOrder({ services, onCreated }: { services: { slug: string; title: st
   }
 
   return (
-    <form ref={form} onSubmit={submit} className="mt-8 grid gap-5 rounded-2xl border border-line p-6 md:grid-cols-2">
+    <form ref={form} onSubmit={submit} onChange={() => { idem.current = null; }} className="mt-8 grid gap-5 rounded-2xl border border-line p-6 md:grid-cols-2">
       <h2 className="display text-2xl md:col-span-2">Nuevo link de pago</h2>
       <Field label="Correo del cliente" name="email" type="email" required autoComplete="off" />
       <Field label="Nombre" name="nombre" required minLength={2} />
