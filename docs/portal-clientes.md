@@ -106,11 +106,12 @@ Un cliente nuevo paga y queda dado de alta solo. Relacionar pago, correo, servic
    - El equipo lo edita y lo publica; solo entonces llega al panel y al correo del cliente.
    - Sin notas nuevas no hay borrador.
 
-Correos: HTML propio con el logo (`app/clientes/mail_templates.py`) por Gmail SMTP. Sin `SMTP_PASSWORD` se
+Correos: HTML propio con el logo (`app/clientes/mail_templates.py`) por Resend. Sin `RESEND_API_KEY` y `MAIL_FROM` se
 cierran como `omitido`.
 
 Llaves en Railway (`api`):
-- `SMTP_PASSWORD`: contraseña de aplicación de Google.
+- `RESEND_API_KEY`: clave de Resend con permiso solo de envío. Railway bloquea SMTP fuera de su plan Pro.
+- `MAIL_FROM`: remitente, en un dominio verificado en Resend. Las respuestas llegan a `LEAD_NOTIFY_TO`.
 - `ANTHROPIC_API_KEY`: para el agente.
 - `MERCADOPAGO_ACCESS_TOKEN`: ya está puesta.
 

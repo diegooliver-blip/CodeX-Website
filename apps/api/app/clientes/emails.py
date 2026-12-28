@@ -1,18 +1,16 @@
 """Client-portal emails, sent by the worker from the portal database's outbox.
 
-Branded HTML (app.clientes.mail_templates) through Gmail SMTP. Without SMTP_PASSWORD the event is closed as
+Branded HTML (app.clientes.mail_templates) through Resend. Without its settings the event is closed as
 skipped, so nothing is ever reported as sent when it wasn't. Payloads carry one-time links, so these event
 types are scrubbed after delivery (see outbox.process_batch).
 """
 
-import asyncio
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr
 
 from app.clientes import mail_templates as tpl
 from app.config import get_settings
 from app.services import lead_mail
-from app.services.outbox import Skip
 
 INVITACION = "cliente_invitacion"
 RESTABLECER = "cliente_restablecer"
@@ -51,7 +49,7 @@ def render(tipo: str, variables: dict) -> tpl.Mail:
     raise ValueError(f"plantilla desconocida: {tipo}")
 
 
-def build(event, *, sender: str) -> EmailMessage:
+def build(event, *, sender: str, team: str) -> EmailMessage:
     d = event.datos
     mail = render(event.tipo, d.get("variables", {}))
     msg = EmailMessage()
@@ -59,18 +57,16 @@ def build(event, *, sender: str) -> EmailMessage:
     msg["From"] = formataddr(("CODEX AI Consulting", sender))
     msg["To"] = d["email"]
     # Team notices answer straight to the client (like web leads); client emails answer to the team.
-    msg["Reply-To"] = d.get("reply_to") or sender
-    msg["Message-ID"] = make_msgid(idstring=f"clientes-{event.tipo}-{event.id}", domain="codexaiconsulting.com")
+    msg["Reply-To"] = d.get("reply_to") or team
     msg.set_content(mail.text)
     msg.add_alternative(mail.html, subtype="html")
     return msg
 
 
 async def deliver(event) -> None:
+    lead_mail.require_config()
     s = get_settings()
-    if not (s.smtp_user and s.smtp_password):
-        raise Skip("SMTP_PASSWORD no configurada")
-    await asyncio.to_thread(lead_mail._send, build(event, sender=s.smtp_user))
+    await lead_mail.send(build(event, sender=s.mail_from, team=s.lead_notify_to), key=f"{event.tipo}-{event.id}")
 
 
 # 'Me interesa' from the portal catalog reaches the owner's inbox the same way web leads do.

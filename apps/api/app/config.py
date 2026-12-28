@@ -39,11 +39,10 @@ class Settings(BaseSettings):
     loops_tx_alumno_restablecer: str = ""
     loops_tx_alumno_verificar: str = ""
 
-    # Gmail SMTP for owner notifications of new web leads and the client-portal emails (app password, needs 2-step verification).
-    smtp_host: str = "smtp.gmail.com"
-    smtp_port: int = 465
-    smtp_user: str = "codexai.consulting@gmail.com"
-    smtp_password: str = ""  # empty = notifications skipped
+    # Resend (HTTPS) for owner notifications and client-portal emails. Railway blocks SMTP below its Pro plan.
+    # Use a sending-only key. Either value empty = emails skipped.
+    resend_api_key: str = ""
+    mail_from: str = ""  # address on a domain verified in Resend
     lead_notify_to: str = "codexai.consulting@gmail.com"
 
     # ---- client portal ----
